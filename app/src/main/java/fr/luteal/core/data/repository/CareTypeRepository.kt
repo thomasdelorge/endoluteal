@@ -4,6 +4,7 @@ import fr.luteal.core.data.entity.CareTypeEntity
 import fr.luteal.core.data.local.CareTypeDao
 import fr.luteal.core.model.care.CareProgram
 import fr.luteal.core.model.care.CareType
+import fr.luteal.core.model.care.CareTypeSeed
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +19,8 @@ interface CareTypeRepository {
     fun observeAll(): Flow<List<CareType>>
     suspend fun allOnce(): List<CareType>
     suspend fun upsert(type: CareType)
-    suspend fun applySeed(types: List<CareType>)
+    /** TENS has its own entry in the agenda, so its type must exist without a visit to the settings. */
+    suspend fun ensureTens()
 }
 
 @Singleton
@@ -40,8 +42,10 @@ class CareTypeRepositoryImpl @Inject constructor(
         careTypeDao.upsert(type.toEntity())
     }
 
-    override suspend fun applySeed(types: List<CareType>) {
-        types.forEach { upsert(it) }
+    override suspend fun ensureTens() {
+        if (allOnce().none { it.id == CareTypeSeed.TENS_ID }) {
+            upsert(CareTypeSeed.tens())
+        }
     }
 
     private fun CareTypeEntity.toModel(): CareType = CareType(

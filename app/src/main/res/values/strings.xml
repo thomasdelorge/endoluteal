@@ -617,7 +617,7 @@
     <string name="notif_late_descriptive_body">Votre cycle actuel se prolonge. Pensez à noter vos observations.</string>
     <string name="settings_notifications_title">Notifications &amp; Rappels</string>
     <string name="settings_notifications_master_title">Rappels locaux</string>
-    <string name="settings_notifications_master_desc">Désactivé par défaut. 100%% sur votre appareil, sans serveur externe.</string>
+    <string name="settings_notifications_master_desc">Désactivé par défaut. Tout reste sur votre appareil, sans serveur externe.</string>
     <string name="settings_notif_daily_title">Rappel quotidien d’observation</string>
     <string name="settings_notif_daily_desc">Rappel automatique en soirée, supprimé si vous avez déjà saisi vos notes.</string>
     <string name="settings_notif_time_label">Heure du rappel : %1$s</string>
@@ -1007,6 +1007,13 @@
     <string name="monthly_score_history_title">Scores du questionnaire mensuel</string>
     <string name="monthly_score_history_empty">Aucun score enregistré pour l’instant.</string>
     <string name="monthly_score_history_row">%1$s · %2$d / 100</string>
+    <string name="monthly_question_position">Question %1$d sur %2$d</string>
+    <string name="monthly_answer_scale">0 : situation favorable, 4 : situation très difficile</string>
+    <plurals name="monthly_missing_answers">
+        <item quantity="one">Il reste %1$d question sans réponse.</item>
+        <item quantity="many">Il reste %1$d questions sans réponse.</item>
+        <item quantity="other">Il reste %1$d questions sans réponse.</item>
+    </plurals>
     <string name="monthly_q1">Vos douleurs ont-elles limité vos activités ce mois-ci ?</string>
     <string name="monthly_q2">Votre énergie a-t-elle été suffisante pour votre quotidien ?</string>
     <string name="monthly_q3">Vous êtes-vous sentie soutenue dans votre entourage ?</string>
@@ -1027,7 +1034,6 @@
     <string name="agenda_action_symptom">Symptôme</string>
     <string name="agenda_action_care">Traitement</string>
     <string name="agenda_action_tens">TENS</string>
-    <string name="care_tens_configure">Ajoutez des programmes TENS dans Réglages > Traitements.</string>
     <string name="care_tens_reminder">Rappel 1 h après la fin</string>
     <string name="care_tens_followup_body">Rappel vers %1$s : vous pourrez relancer un tour de programme TENS.</string>
     <string name="agenda_action_hospital">Hospitalisation</string>
@@ -1047,6 +1053,7 @@
     <string name="care_tens_duration_60">1 h</string>
     <string name="care_tens_duration_90">1 h 30</string>
     <string name="care_tens_duration_120">2 h</string>
+    <string name="care_pain_after">Douleur après le soin</string>
     <string name="care_pain_before">Douleur avant le soin</string>
     <string name="care_empty_types">Ajoutez des types de soin dans Réglages.</string>
     <string name="care_delete">Supprimer</string>
@@ -1300,6 +1307,8 @@
     <string name="intake_pain_before">Douleur avant la prise</string>
     <string name="intake_pain_after">Douleur après la prise</string>
     <string name="intake_body_map">Localiser sur le corps</string>
+    <string name="intake_body_map_hide">Masquer le schéma du corps</string>
+    <string name="intake_pain_placed_max">Intensité maximale notée sur le schéma : %1$d/10</string>
     <string name="intake_danger_title">Alerte</string>
     <string name="intake_danger_body">Cette prise dépasse une limite ou une incompatibilité. Confirmez seulement si vous décidez de l’enregistrer quand même.</string>
     <string name="intake_confirm">Enregistrer quand même</string>

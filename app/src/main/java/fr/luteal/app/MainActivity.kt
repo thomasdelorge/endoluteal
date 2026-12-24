@@ -126,6 +126,8 @@ class MainActivity : FragmentActivity() {
                             pendingAppointmentReportEventId = if (!barrierUp) pendingAppointmentReportEventId else null,
                             onPendingImportConsumed = { bufferedImportJson = null },
                             onPendingReminderConsumed = {
+                                // The intent outlives a rotation: without this the form would reopen.
+                                OPEN_EXTRAS.forEach(intent::removeExtra)
                                 pendingPainEventId = null
                                 pendingMedicationId = null
                                 pendingRecapDate = null
@@ -198,7 +200,15 @@ class MainActivity : FragmentActivity() {
         }
         intent.removeExtra(EXTRA_IMPORT_JSON)
     }
+
     companion object {
+        private val OPEN_EXTRAS = listOf(
+            ReminderAlarmReceiver.EXTRA_OPEN_PAIN_EVENT,
+            ReminderAlarmReceiver.EXTRA_OPEN_MEDICATION,
+            ReminderAlarmReceiver.EXTRA_OPEN_RECAP_DATE,
+            ReminderAlarmReceiver.EXTRA_OPEN_MONTHLY_PERIOD,
+            ReminderAlarmReceiver.EXTRA_OPEN_APPOINTMENT_REPORT
+        )
         const val ACTION_IMPORT_BACKUP = "fr.luteal.app.action.IMPORT_BACKUP"
         const val EXTRA_IMPORT_JSON = "fr.luteal.app.extra.IMPORT_JSON"
         const val EXTRA_IMPORT_JSON_BASE64 = "fr.luteal.app.extra.IMPORT_JSON_BASE64"

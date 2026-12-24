@@ -3,8 +3,6 @@ package fr.luteal.app.navigation
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -27,7 +25,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,27 +37,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.LutealViewModel
 import fr.luteal.app.R
-import fr.luteal.app.navigation.entry.MedicationIntakeSheet
-import fr.luteal.app.navigation.entry.MedicationIntakeViewModel
-import fr.luteal.app.navigation.entry.CareSessionEntryViewModel
-import fr.luteal.app.navigation.entry.CareSessionSheet
 import fr.luteal.app.navigation.entry.AppointmentEntryViewModel
 import fr.luteal.app.navigation.entry.AppointmentReportSheet
 import fr.luteal.app.navigation.entry.AppointmentSheet
+import fr.luteal.app.navigation.entry.CareSessionEntryViewModel
+import fr.luteal.app.navigation.entry.CareSessionSheet
 import fr.luteal.app.navigation.entry.HospitalizationEntryViewModel
 import fr.luteal.app.navigation.entry.HospitalizationSheet
+import fr.luteal.app.navigation.entry.MedicationIntakeSheet
+import fr.luteal.app.navigation.entry.MedicationIntakeViewModel
 import fr.luteal.app.navigation.entry.SymptomEntryViewModel
 import fr.luteal.app.navigation.entry.SymptomSheet
+import fr.luteal.app.navigation.meds.MedsScreen
 import fr.luteal.app.navigation.recap.MonthlyQuestionnaireSheet
 import fr.luteal.app.navigation.recap.MonthlyQuestionnaireViewModel
 import fr.luteal.app.navigation.recap.RecapWizardSheet
 import fr.luteal.app.navigation.recap.RecapWizardViewModel
 import fr.luteal.app.navigation.timeline.TimelineScreen
+import fr.luteal.core.model.JournalEvent
 import fr.luteal.core.model.JournalEventType
-import fr.luteal.app.navigation.meds.MedsScreen
-import fr.luteal.core.designsystem.theme.LutealSpacing
 import java.time.LocalDate
 
 @Composable
@@ -114,6 +112,43 @@ fun LutealMainScaffold(
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val saveError = stringResource(R.string.save_error)
 
+    val openEvent: (JournalEvent) -> Unit = { event ->
+        // A pain check has no form of its own: it is edited in the intake or session it follows.
+        val target = if (event.type == JournalEventType.PAIN_CHECK) {
+            events.firstOrNull { it.id == event.linkedEventId }
+        } else {
+            event
+        }
+        if (target != null) {
+            val date = target.startAt.atZone(java.time.ZoneId.of(target.zoneId)).toLocalDate()
+            when (target.type) {
+                JournalEventType.SYMPTOM -> {
+                    symptomEventId = target.id
+                    symptomDate = date
+                }
+                JournalEventType.CARE_SESSION -> {
+                    careEventId = target.id
+                    careTensOnly = false
+                    careDate = date
+                }
+                JournalEventType.HOSPITALIZATION -> {
+                    hospitalEventId = target.id
+                    hospitalDate = date
+                }
+                JournalEventType.APPOINTMENT -> {
+                    appointmentEventId = target.id
+                    appointmentDate = date
+                }
+                JournalEventType.MEDICATION_INTAKE -> {
+                    intakeEventId = target.id
+                    intakeMedicationId = null
+                    intakeDate = date
+                }
+                JournalEventType.PAIN_CHECK -> Unit
+            }
+        }
+    }
+
     LaunchedEffect(pendingImportJson, uiState.preferences.hasCompletedOnboarding) {
         val json = pendingImportJson ?: return@LaunchedEffect
         if (!uiState.preferences.hasCompletedOnboarding) return@LaunchedEffect
@@ -131,12 +166,10 @@ fun LutealMainScaffold(
         pendingAppointmentReportEventId
     ) {
         if (pendingPainEventId != null) {
-            // The pain follow-up opens the intake's own sheet so the after-pain
-            // is recorded where the dose was taken, not in a detached check.
+            // The pain follow-up opens the intake or session it was scheduled from, so the
+            // after-pain is recorded there, not in a detached check.
             selectedDestination = LutealDestination.AGENDA
-            intakeEventId = pendingPainEventId
-            intakeMedicationId = null
-            intakeDate = uiState.today
+            agendaViewModel.eventOnce(pendingPainEventId)?.let(openEvent)
             onPendingReminderConsumed()
         } else if (pendingMedicationId != null) {
             selectedDestination = LutealDestination.AGENDA
@@ -296,39 +329,7 @@ fun LutealMainScaffold(
                                     appointmentEventId = null
                                     appointmentDate = date
                                 },
-                                onOpenEvent = { event ->
-                                    val zone = java.time.ZoneId.of(event.zoneId)
-                                    when (event.type) {
-                                        JournalEventType.SYMPTOM -> {
-                                            symptomDate = event.startAt.atZone(zone).toLocalDate()
-                                            symptomEventId = event.id
-                                        }
-                                        JournalEventType.CARE_SESSION -> {
-                                            careDate = event.startAt.atZone(zone).toLocalDate()
-                                            careEventId = event.id
-                                            careTensOnly = false
-                                        }
-                                        JournalEventType.HOSPITALIZATION -> {
-                                            hospitalDate = event.startAt.atZone(zone).toLocalDate()
-                                            hospitalEventId = event.id
-                                        }
-                                        JournalEventType.APPOINTMENT -> {
-                                            appointmentEventId = event.id
-                                            appointmentDate = event.startAt.atZone(zone).toLocalDate()
-                                        }
-                                        JournalEventType.MEDICATION_INTAKE -> {
-                                            intakeDate = event.startAt.atZone(zone).toLocalDate()
-                                            intakeEventId = event.id
-                                            intakeMedicationId = null
-                                        }
-                                        else -> Unit
-                                    }
-                                },
-                                onOpenAppointmentDetail = { event ->
-                                    val zone = java.time.ZoneId.of(event.zoneId)
-                                    appointmentEventId = event.id
-                                    appointmentDate = event.startAt.atZone(zone).toLocalDate()
-                                },
+                                onOpenEvent = openEvent,
                                 onEditCycle = { cycleId, newStartDate ->
                                     viewModel.editCycleStartDate(cycleId, newStartDate)
                                 },
@@ -338,11 +339,8 @@ fun LutealMainScaffold(
                                 onBackfillCycle = { showBackfillDialog = true }
                             )
                             LutealDestination.TIMELINE -> TimelineScreen(
-                                onOpenAppointmentDetail = { eventId ->
-                                    val event = events.firstOrNull { it.id == eventId } ?: return@TimelineScreen
-                                    val zone = java.time.ZoneId.of(event.zoneId)
-                                    appointmentEventId = event.id
-                                    appointmentDate = event.startAt.atZone(zone).toLocalDate()
+                                onOpenEvent = { eventId ->
+                                    events.firstOrNull { it.id == eventId }?.let(openEvent)
                                 }
                             )
                             LutealDestination.MEDICATIONS -> MedsScreen(

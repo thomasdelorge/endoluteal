@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+private val NO_ANSWERS: List<Int?> = List(InspiredMonthlyQuestionnaire.QUESTION_COUNT) { null }
+
 @HiltViewModel
 class MonthlyQuestionnaireViewModel @Inject constructor(
     private val repository: QuestionnaireResultRepository
@@ -20,15 +22,15 @@ class MonthlyQuestionnaireViewModel @Inject constructor(
     private val _period = MutableStateFlow(YearMonth.now())
     val period: StateFlow<YearMonth> = _period.asStateFlow()
 
-    private val _answers = MutableStateFlow(List(InspiredMonthlyQuestionnaire.QUESTION_COUNT) { InspiredMonthlyQuestionnaire.ANSWER_MIN })
-    val answers: StateFlow<List<Int>> = _answers.asStateFlow()
+    private val _answers = MutableStateFlow(NO_ANSWERS)
+    /** `null` until the question is answered: an untouched question must not count as the best score. */
+    val answers: StateFlow<List<Int?>> = _answers.asStateFlow()
 
     fun openPeriod(period: YearMonth) {
         _period.value = period
         viewModelScope.launch {
             val existing = repository.getForPeriod(period)
-            _answers.value = existing?.answers
-                ?: List(InspiredMonthlyQuestionnaire.QUESTION_COUNT) { InspiredMonthlyQuestionnaire.ANSWER_MIN }
+            _answers.value = existing?.answers ?: NO_ANSWERS
         }
     }
 
@@ -37,8 +39,10 @@ class MonthlyQuestionnaireViewModel @Inject constructor(
     }
 
     fun save(onDone: () -> Unit) {
+        val complete = _answers.value.filterNotNull()
+        if (complete.size != InspiredMonthlyQuestionnaire.QUESTION_COUNT) return
         viewModelScope.launch {
-            repository.save(_period.value, _answers.value)
+            repository.save(_period.value, complete)
             onDone()
         }
     }

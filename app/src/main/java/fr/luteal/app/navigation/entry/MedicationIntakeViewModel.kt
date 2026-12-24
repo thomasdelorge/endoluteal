@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -50,9 +49,14 @@ class MedicationIntakeViewModel @Inject constructor(
 
     private val json = Json { encodeDefaults = true }
 
-    suspend fun evaluate(medicationId: String, units: Double, at: Instant): SafetyReport {
+    suspend fun evaluate(
+        medicationId: String,
+        units: Double,
+        at: Instant,
+        editedEventId: String?
+    ): SafetyReport {
         val current = medicationRepository.catalogOnce()
-        val history = intakeRepository.historyUntil(at, at.minus(Duration.ofHours(24)))
+        val history = intakeRepository.historyUntil(at, at.minus(Duration.ofHours(24)), editedEventId)
         return MedicationSafetyChecker.check(
             CandidateIntake(medicationId, units, at),
             history,
@@ -83,7 +87,7 @@ class MedicationIntakeViewModel @Inject constructor(
         eventId: String? = null,
         scheduleNextReminder: Boolean = true
     ): SafetyReport {
-        val report = evaluate(medicationId, units, at)
+        val report = evaluate(medicationId, units, at, eventId)
         val now = clock.instant()
         val existing = eventId?.let { journalEventRepository.get(it) }
         val event = JournalEvent(
@@ -138,26 +142,10 @@ class MedicationIntakeViewModel @Inject constructor(
         }
     }
 
-    suspend fun painCheckFor(linkedEventId: String?): JournalEvent? =
-        linkedEventId?.let { journalEventRepository.getLinkedPainCheck(it) }
+    suspend fun painCheckFor(linkedEventId: String): JournalEvent? =
+        journalEventRepository.getLinkedPainCheck(linkedEventId)
 
-    suspend fun savePainCheck(linkedEventId: String?, marks: List<PainMark>) {
-        val now = clock.instant()
-        val existingId = linkedEventId?.let { journalEventRepository.getLinkedPainCheck(it)?.id }
-        journalEventRepository.upsert(
-            JournalEvent(
-                id = existingId ?: UUID.randomUUID().toString(),
-                type = JournalEventType.PAIN_CHECK,
-                startAt = existingId?.let { runCatching { journalEventRepository.get(it)?.createdAt }.getOrNull() } ?: now,
-                endAt = null,
-                zoneId = ZoneId.systemDefault().id,
-                notes = "",
-                linkedEventId = linkedEventId,
-                payload = EventPayload.PainCheck,
-                marks = marks,
-                createdAt = existingId?.let { runCatching { journalEventRepository.get(it)?.createdAt }.getOrNull() } ?: now,
-                updatedAt = now
-            )
-        )
+    suspend fun savePainCheck(linkedEventId: String, marks: List<PainMark>) {
+        journalEventRepository.savePainCheck(linkedEventId, marks, clock.instant())
     }
 }

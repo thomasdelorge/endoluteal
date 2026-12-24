@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import fr.luteal.app.R
+import fr.luteal.core.model.meds.parseDecimal
+import fr.luteal.core.model.meds.formatUnits
 import fr.luteal.core.designsystem.component.DateField
 import fr.luteal.core.designsystem.component.FormEditorFooter
 import fr.luteal.core.designsystem.component.LutealSecondaryButton
@@ -50,7 +52,7 @@ fun TreatmentPlanEditor(
     var medicationId by remember(plan?.id) { mutableStateOf(initialMedication) }
     var query by remember(plan?.id) { mutableStateOf(initialName) }
     var menuOpen by remember { mutableStateOf(false) }
-    var units by remember(plan?.id) { mutableStateOf(plan?.unitsPerDose?.toString() ?: "1") }
+    var units by remember(plan?.id) { mutableStateOf(plan?.unitsPerDose?.let(::formatUnits) ?: "1") }
     var times by remember(plan?.id) { mutableStateOf(plan?.timesOfDay ?: listOf(LocalTime.of(8, 0))) }
     var start by remember(plan?.id) { mutableStateOf(plan?.startDate ?: LocalDate.now()) }
     var end by remember(plan?.id) { mutableStateOf(plan?.endDate) }
@@ -60,7 +62,7 @@ fun TreatmentPlanEditor(
     val options = medications.filter { (_, name) ->
         !filtering || query.isBlank() || name.contains(query, ignoreCase = true)
     }
-    val count = units.replace(',', '.').toDoubleOrNull()
+    val count = parseDecimal(units)
     val endDate = end
     val endAfterStart = endDate == null || !endDate.isBefore(start)
     val canSave = medicationId != null && count != null && count > 0.0 && times.isNotEmpty() && endAfterStart

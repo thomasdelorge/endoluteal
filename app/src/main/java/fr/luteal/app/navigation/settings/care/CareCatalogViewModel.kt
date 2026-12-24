@@ -3,11 +3,9 @@ package fr.luteal.app.navigation.settings.care
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import fr.luteal.core.data.datastore.UserPreferencesDataStore
 import fr.luteal.core.data.repository.CareTypeRepository
 import fr.luteal.core.model.care.CareProgram
 import fr.luteal.core.model.care.CareType
-import fr.luteal.core.model.care.CareTypeSeed
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,22 +16,10 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class CareCatalogViewModel @Inject constructor(
-    private val careTypeRepository: CareTypeRepository,
-    private val userPreferencesDataStore: UserPreferencesDataStore
+    private val careTypeRepository: CareTypeRepository
 ) : ViewModel() {
     val types: StateFlow<List<CareType>> = careTypeRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    fun setPainFollowupDelayMinutes(minutes: Int) {
-        viewModelScope.launch {
-            careTypeRepository.applySeed(CareTypeSeed.defaults())
-            userPreferencesDataStore.setCareTypesSeedOffered(true)
-        }
-    }
-
-    fun dismissSeed() {
-        viewModelScope.launch { userPreferencesDataStore.setCareTypesSeedOffered(true) }
-    }
 
     fun save(type: CareType) {
         viewModelScope.launch { careTypeRepository.upsert(type) }
@@ -78,11 +64,7 @@ class CareCatalogViewModel @Inject constructor(
     }
 
     init {
-        viewModelScope.launch {
-            if (careTypeRepository.allOnce().none { it.id == CareTypeSeed.TENS_ID }) {
-                careTypeRepository.upsert(CareTypeSeed.defaults().first { it.id == CareTypeSeed.TENS_ID })
-            }
-        }
+        viewModelScope.launch { careTypeRepository.ensureTens() }
     }
 
     private suspend fun insertProgram(typeId: String, program: CareProgram) {

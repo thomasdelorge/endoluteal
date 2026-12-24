@@ -15,7 +15,12 @@ interface MedicationIntakeRepository {
     suspend fun record(event: JournalEvent, medicationId: String, units: Double)
     suspend fun intakeForEvent(eventId: String): MedicationIntakeEntity?
     suspend fun delete(eventId: String)
-    suspend fun historyUntil(until: Instant, windowStart: Instant): List<RecordedIntake>
+    /** [excludedEventId]: the intake being edited, which must not count against itself. */
+    suspend fun historyUntil(
+        until: Instant,
+        windowStart: Instant,
+        excludedEventId: String? = null
+    ): List<RecordedIntake>
 }
 
 @Singleton
@@ -44,12 +49,18 @@ class MedicationIntakeRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun historyUntil(until: Instant, windowStart: Instant): List<RecordedIntake> =
-        medicationIntakeDao.between(windowStart.toEpochMilli(), until.toEpochMilli()).map { row ->
-            RecordedIntake(
-                medicationId = row.medicationId,
-                units = row.units,
-                at = Instant.ofEpochMilli(row.startAt)
-            )
-        }
+    override suspend fun historyUntil(
+        until: Instant,
+        windowStart: Instant,
+        excludedEventId: String?
+    ): List<RecordedIntake> =
+        medicationIntakeDao.between(windowStart.toEpochMilli(), until.toEpochMilli())
+            .filter { it.eventId != excludedEventId }
+            .map { row ->
+                RecordedIntake(
+                    medicationId = row.medicationId,
+                    units = row.units,
+                    at = Instant.ofEpochMilli(row.startAt)
+                )
+            }
 }

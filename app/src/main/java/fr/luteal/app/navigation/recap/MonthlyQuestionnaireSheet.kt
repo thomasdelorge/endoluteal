@@ -12,19 +12,22 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
 import fr.luteal.core.designsystem.component.FullScreenEntry
+import fr.luteal.core.designsystem.component.LutealPrimaryButton
 import fr.luteal.core.designsystem.component.ScreenBack
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.recap.InspiredMonthlyQuestionnaire
 import java.time.YearMonth
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -35,6 +38,7 @@ fun MonthlyQuestionnaireSheet(
 ) {
     LaunchedEffect(period) { viewModel.openPeriod(period) }
     val answers by viewModel.answers.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { InspiredMonthlyQuestionnaire.QUESTION_COUNT })
 
     FullScreenEntry {
@@ -59,7 +63,21 @@ fun MonthlyQuestionnaireSheet(
                 modifier = Modifier.weight(1f)
             ) { page ->
                 Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
+                    Text(
+                        stringResource(
+                            R.string.monthly_question_position,
+                            page + 1,
+                            InspiredMonthlyQuestionnaire.QUESTION_COUNT
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Text(stringResource(viewModel.questionRes(page)), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.monthly_answer_scale),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
                         (InspiredMonthlyQuestionnaire.ANSWER_MIN..InspiredMonthlyQuestionnaire.ANSWER_MAX).forEach { value ->
                             FilterChip(
@@ -71,10 +89,27 @@ fun MonthlyQuestionnaireSheet(
                     }
                 }
             }
-            TextButton(
-                onClick = { viewModel.save(onDismiss) },
+            val lastPage = pagerState.currentPage == InspiredMonthlyQuestionnaire.QUESTION_COUNT - 1
+            val missing = answers.count { it == null }
+            if (lastPage && missing > 0) {
+                Text(
+                    pluralStringResource(R.plurals.monthly_missing_answers, missing, missing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            LutealPrimaryButton(
+                text = stringResource(if (lastPage) R.string.meds_save else R.string.recap_continue),
+                onClick = {
+                    if (lastPage) {
+                        viewModel.save(onDismiss)
+                    } else {
+                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                    }
+                },
+                enabled = !lastPage || missing == 0,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(stringResource(R.string.recap_continue)) }
+            )
         }
     }
 }

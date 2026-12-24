@@ -35,6 +35,17 @@ class CareTypeRepositoryTest {
     }
 
     @Test
+    fun ensureTensCreatesTheTypeOnceAndKeepsItsPrograms() = runTest {
+        repository.ensureTens()
+        val tens = repository.allOnce().single()
+        repository.upsert(tens.copy(programs = listOf(CareProgram("A", 30))))
+
+        repository.ensureTens()
+
+        assertEquals(listOf("A"), repository.allOnce().single().programs.map { it.name })
+    }
+
+    @Test
     fun programDefaultDurationIsStored() = runTest {
         repository.upsert(
             CareType(

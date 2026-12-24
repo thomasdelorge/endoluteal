@@ -60,6 +60,16 @@ class MedicationIntakeRepositoryTest {
         assertTrue(intakes.historyUntil(at, at.minusSeconds(3600)).any { it.medicationId == "med-paracetamol" })
     }
 
+    @Test
+    fun editedIntakeIsNotCountedAgainstItselfButOthersAre() = runTest {
+        intakes.record(event("editee", JournalEventType.MEDICATION_INTAKE, EventPayload.MedicationIntake(), null).copy(marks = emptyList()), "med-ibuprofene", 1.0)
+        intakes.record(event("autre", JournalEventType.MEDICATION_INTAKE, EventPayload.MedicationIntake(), null).copy(marks = emptyList()), "med-ibuprofene", 2.0)
+
+        val history = intakes.historyUntil(at, at.minusSeconds(3600), excludedEventId = "editee")
+
+        assertEquals(listOf(2.0), history.map { it.units })
+    }
+
     private fun event(id: String, type: JournalEventType, payload: EventPayload, linked: String?) = JournalEvent(
         id = id,
         type = type,

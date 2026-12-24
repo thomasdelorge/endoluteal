@@ -9,6 +9,7 @@ import fr.luteal.core.data.repository.JournalEventRepository
 import fr.luteal.core.model.EventPayload
 import fr.luteal.core.model.JournalEvent
 import fr.luteal.core.model.JournalEventType
+import fr.luteal.core.model.PainMark
 import fr.luteal.core.model.ReminderType
 import fr.luteal.core.model.care.CareProgram
 import fr.luteal.core.model.care.CareType
@@ -35,6 +36,15 @@ class CareSessionEntryViewModel @Inject constructor(
 ) : ViewModel() {
     val careTypes: StateFlow<List<CareType>> = careTypeRepository.observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun ensureTens() = careTypeRepository.ensureTens()
+
+    suspend fun painCheckFor(eventId: String): JournalEvent? =
+        journalEventRepository.getLinkedPainCheck(eventId)
+
+    suspend fun savePainCheck(eventId: String, marks: List<PainMark>) {
+        journalEventRepository.savePainCheck(eventId, marks, clock.instant())
+    }
 
     suspend fun get(eventId: String): JournalEvent? = journalEventRepository.get(eventId)
 

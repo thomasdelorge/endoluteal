@@ -13,6 +13,7 @@ import fr.luteal.core.model.recap.DailyRecap
 import fr.luteal.core.model.EventPayload
 import fr.luteal.core.model.JournalEvent
 import fr.luteal.core.model.JournalEventType
+import fr.luteal.core.model.meds.formatUnits
 import fr.luteal.core.model.professional.Appointment
 import fr.luteal.core.model.professional.Professional
 import java.time.Instant
@@ -27,7 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
 class AgendaViewModel @Inject constructor(
-    journalEventRepository: JournalEventRepository,
+    private val journalEventRepository: JournalEventRepository,
     medicationRepository: MedicationRepository,
     intakeRepository: MedicationIntakeRepository,
     appointmentRepository: AppointmentRepository,
@@ -38,13 +39,15 @@ class AgendaViewModel @Inject constructor(
         .observeBetween(Instant.EPOCH, Instant.ofEpochMilli(Long.MAX_VALUE))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    suspend fun eventOnce(id: String): JournalEvent? = journalEventRepository.get(id)
+
     val intakeLabels: StateFlow<Map<String, String>> = combine(
         medicationRepository.observeCatalog(),
         intakeRepository.observeRows()
     ) { catalog, rows ->
         rows.associate { row ->
             val name = catalog.medications.find { it.id == row.medicationId }?.name ?: row.medicationId
-            val units = if (row.units % 1.0 == 0.0) row.units.toInt().toString() else row.units.toString()
+            val units = formatUnits(row.units)
             row.eventId to "$name · $units"
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())

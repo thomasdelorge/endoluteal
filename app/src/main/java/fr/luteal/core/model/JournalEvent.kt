@@ -22,6 +22,11 @@ data class PainMark(
     val pinY: Float? = null
 ) {
     val isPin: Boolean = pinSide != null && pinX != null && pinY != null
+
+    companion object {
+        /** Zone of the single mark that stores an overall intensity, without a place on the body map. */
+        const val UNLOCALISED_ZONE = "non_localisee"
+    }
 }
 
 data class JournalEvent(

@@ -1,24 +1,17 @@
 package fr.luteal.app.navigation.entry
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import fr.luteal.core.designsystem.component.LutealTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,9 +27,11 @@ import fr.luteal.app.R
 import fr.luteal.core.common.LocalizedDateFormatter
 import fr.luteal.core.designsystem.component.DateTimeField
 import fr.luteal.core.designsystem.component.EntryScaffold
+import fr.luteal.core.designsystem.component.LutealTextField
 import fr.luteal.core.designsystem.component.PainScale
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.EventPayload
+import fr.luteal.core.model.PainMark
 import fr.luteal.core.model.care.CareType
 import fr.luteal.core.model.care.CareTypeSeed
 import java.time.LocalDate
@@ -60,7 +56,10 @@ fun CareSessionSheet(
             else initialDate.atTime(LocalDateTime.now(zone).toLocalTime())
         )
     }
-    var selectedTypeId by remember { mutableStateOf<String?>(null) }
+    var selectedTypeId by remember { mutableStateOf(if (tensOnly) CareTypeSeed.TENS_ID else null) }
+    var storedType by remember { mutableStateOf<CareType?>(null) }
+    var afterIntensity by remember { mutableStateOf<Int?>(null) }
+    var afterMarks by remember { mutableStateOf<List<PainMark>>(emptyList()) }
     var programName by remember { mutableStateOf("") }
     var durationMinutes by remember { mutableStateOf("") }
     var painBefore by remember { mutableStateOf<Int?>(null) }
@@ -70,15 +69,9 @@ fun CareSessionSheet(
     var scheduleReminder by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(careTypes, existingEventId, tensOnly) {
-        if (tensOnly) {
-            selectedTypeId = CareTypeSeed.TENS_ID
-        } else if (existingEventId == null && selectedTypeId == null && careTypes.isNotEmpty()) {
-            selectedTypeId = careTypes.first().id
-        }
-    }
+    LaunchedEffect(Unit) { viewModel.ensureTens() }
 
-    LaunchedEffect(existingEventId, careTypes) {
+    LaunchedEffect(existingEventId) {
         val id = existingEventId ?: return@LaunchedEffect
         val event = viewModel.get(id)
         if (event != null) {
@@ -86,15 +79,22 @@ fun CareSessionSheet(
             notes = event.notes
             val payload = event.payload as? EventPayload.CareSession
             if (payload != null) {
-                selectedTypeId = payload.careTypeId.ifBlank { careTypes.firstOrNull()?.id }
+                selectedTypeId = payload.careTypeId.ifBlank { null }
+                storedType = CareType(payload.careTypeId, payload.careTypeName, emptyList(), true)
                 programName = payload.programName
                 durationMinutes = if (payload.durationMinutes > 0) payload.durationMinutes.toString() else ""
                 painBefore = payload.painBefore
             }
+            val after = viewModel.painCheckFor(id)?.marks.orEmpty()
+            afterMarks = after.placed()
+            afterIntensity = after.maxOfOrNull { it.intensity }
         }
     }
 
-    val selectedType = careTypes.find { it.id == selectedTypeId } ?: careTypes.firstOrNull()
+    // A session keeps its own type even when that type is no longer in the catalogue.
+    val selectedType = careTypes.find { it.id == selectedTypeId }
+        ?: storedType?.takeIf { it.id == selectedTypeId && it.name.isNotBlank() }
+        ?: careTypes.firstOrNull().takeIf { selectedTypeId == null }
     val isTens = selectedType?.id == CareTypeSeed.TENS_ID
 
     if (confirmDelete && existingEventId != null) {
@@ -148,19 +148,13 @@ fun CareSessionSheet(
     }
 
     val duration = durationMinutes.toIntOrNull() ?: 0
-    val tensDurations = setOf(30, 60, 90, 120)
     val namedProgram = programName.trim()
-    val programOk = when {
-        tensOnly && selectedType?.programs?.isNotEmpty() == true -> namedProgram.isNotEmpty()
-        isTens -> namedProgram.isNotEmpty()
-        else -> true
-    }
+    val programOk = !isTens || namedProgram.isNotEmpty()
 
     EntryScaffold(
         onBack = onDismiss,
         title = stringResource(if (tensOnly) R.string.agenda_action_tens else R.string.care_title),
-        confirmEnabled = selectedType != null && programOk &&
-            if (isTens) duration in tensDurations else duration > 0,
+        confirmEnabled = selectedType != null && programOk && duration > 0,
         onConfirm = {
             val type = selectedType ?: return@EntryScaffold
             scope.launch {
@@ -174,6 +168,10 @@ fun CareSessionSheet(
                     zoneId = zone,
                     notes = notes
                 )
+                val after = marksWith(afterIntensity, afterMarks)
+                if (existingEventId != null && after.isNotEmpty()) {
+                    viewModel.savePainCheck(existingEventId, after)
+                }
                 if (tensOnly && !scheduleReminder) {
                     onDismiss()
                 } else {
@@ -207,25 +205,24 @@ fun CareSessionSheet(
                     }
                 }
                 val type = selectedType
-                if (tensOnly && type?.programs.isNullOrEmpty()) {
-                    Text(
-                        stringResource(R.string.care_tens_configure),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 if (type != null && type.programs.isNotEmpty()) {
                     Text(stringResource(R.string.care_program), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
                         type.programs.forEach { program ->
                             FilterChip(
                                 selected = program.name == programName,
-                                onClick = { programName = program.name },
+                                onClick = {
+                                    programName = program.name
+                                    if (program.defaultDurationMinutes > 0) {
+                                        durationMinutes = program.defaultDurationMinutes.toString()
+                                    }
+                                },
                                 label = { Text(program.name) }
                             )
                         }
                     }
                 }
-                if (isTens && !tensOnly) {
+                if (isTens) {
                     LutealTextField(
                         value = programName,
                         onValueChange = { programName = it },
@@ -245,6 +242,12 @@ fun CareSessionSheet(
                 }
             }
             DateTimeField(value = at, onValueChange = { at = it })
+            LutealTextField(
+                value = durationMinutes,
+                onValueChange = { durationMinutes = it.filter { ch -> ch.isDigit() } },
+                label = { Text(stringResource(R.string.care_duration)) },
+                modifier = Modifier.fillMaxWidth()
+            )
             if (isTens) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
                     listOf(
@@ -254,22 +257,24 @@ fun CareSessionSheet(
                         120 to R.string.care_tens_duration_120
                     ).forEach { (minutes, label) ->
                         FilterChip(
-                            selected = durationMinutes == minutes.toString(),
+                            selected = duration == minutes,
                             onClick = { durationMinutes = minutes.toString() },
                             label = { Text(stringResource(label)) }
                         )
                     }
                 }
-            } else {
-                LutealTextField(
-                    value = durationMinutes,
-                    onValueChange = { durationMinutes = it.filter { ch -> ch.isDigit() } },
-                    label = { Text(stringResource(R.string.care_duration)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
             Text(stringResource(R.string.care_pain_before))
             PainScale(value = painBefore, onValueChange = { painBefore = it })
+            if (existingEventId != null) {
+                PainEntry(
+                    title = stringResource(R.string.care_pain_after),
+                    intensity = afterIntensity,
+                    onIntensityChange = { afterIntensity = it },
+                    placed = afterMarks,
+                    onPlacedChange = { afterMarks = it }
+                )
+            }
             LutealTextField(
                 value = notes,
                 onValueChange = { notes = it },

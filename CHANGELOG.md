@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Prise de médicament : modifier une prise ne la compte plus deux fois dans les alertes de dose ; le curseur de douleur corrige bien la valeur déjà notée ; la virgule est acceptée (`1,5`).
+- Rendez-vous : créer un professionnel n’efface plus la saisie en cours.
+- Échelle de douleur : la valeur enregistrée s’affiche à la réouverture d’une saisie.
+- Questionnaire mensuel : « Continuer » passe à la question suivante ; l’enregistrement attend une réponse à chaque question.
+- TENS : la saisie fonctionne sans passer par les Réglages, le programme se crée sur place ; toute durée est acceptée.
+- TENS : le rappel de contrôle de la douleur ouvre la séance concernée, avec un champ « Douleur après le soin ».
+- Agenda : un contrôle de douleur ouvre la saisie qu’il complète ; plus de tuile « Autre » vide.
+- Frise : zones et types de douleur affichés en clair.
+- Rappels : plus de réouverture d’une saisie après rotation de l’écran.
+
+### Changed
+
+- Frise : toucher un événement ouvre sa saisie, comme dans l’agenda ; les détails s’affichent directement dans la liste.
+
 ## [0.13.1] - 2026-10-22
 
 ### Fixed

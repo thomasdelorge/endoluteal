@@ -117,7 +117,7 @@ fun AppointmentSheet(
         return id
     }
 
-    LaunchedEffect(existingEventId, professionals) {
+    LaunchedEffect(existingEventId) {
         val id = existingEventId ?: return@LaunchedEffect
         val event = viewModel.getEvent(id)
         val appointment = viewModel.getAppointment(id)

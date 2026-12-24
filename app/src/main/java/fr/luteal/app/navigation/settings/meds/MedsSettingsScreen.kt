@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
+import fr.luteal.core.model.meds.parseDecimal
 import fr.luteal.core.designsystem.component.FormEditorFooter
 import fr.luteal.core.designsystem.component.LutealCard
 import fr.luteal.core.designsystem.component.LutealPrimaryButton
@@ -273,7 +274,7 @@ private fun MedicationForm(
     var pickContraindication by rememberSaveable { mutableStateOf("") }
     val trySave = {
         val compositions = rows.mapNotNull { (substanceId, amount) ->
-            val mg = amount.replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
+            val mg = parseDecimal(amount) ?: return@mapNotNull null
             if (substanceId.isBlank() || mg <= 0.0) null else Composition(substanceId, mg)
         }
         if (name.isNotBlank() && compositions.isNotEmpty()) {
@@ -394,7 +395,7 @@ private fun MedicationForm(
         FormEditorFooter(
             onSave = trySave,
             saveEnabled = name.isNotBlank() && rows.any { (substanceId, amount) ->
-                substanceId.isNotBlank() && (amount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0
+                substanceId.isNotBlank() && (parseDecimal(amount) ?: 0.0) > 0.0
             },
             onDestructive = medication?.let {
                 {
@@ -435,8 +436,8 @@ private fun SubstanceForm(
                 id = substance?.id ?: UUID.randomUUID().toString(),
                 name = name,
                 drugClass = substance?.drugClass ?: DrugClass.OTHER,
-                maxDailyMg = maxDaily.replace(',', '.').toDoubleOrNull(),
-                maxPerIntakeMg = maxPeriod.replace(',', '.').toDoubleOrNull(),
+                maxDailyMg = parseDecimal(maxDaily),
+                maxPerIntakeMg = parseDecimal(maxPeriod),
                 minIntervalMinutes = hours?.takeIf { it > 0 }?.times(60),
                 validated = substance?.validated ?: true,
                 notes = substance?.notes.orEmpty()

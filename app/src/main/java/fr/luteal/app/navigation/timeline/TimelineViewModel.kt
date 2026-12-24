@@ -1,9 +1,12 @@
 package fr.luteal.app.navigation.timeline
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import fr.luteal.core.data.local.MedicationIntakeRow
+import fr.luteal.core.data.report.SynthesisPdfLabels
 import fr.luteal.core.data.repository.AppointmentRepository
 import fr.luteal.core.data.repository.DailyRecapRepository
 import fr.luteal.core.data.repository.JournalEventRepository
@@ -12,7 +15,9 @@ import fr.luteal.core.data.repository.MedicationRepository
 import fr.luteal.core.data.repository.ProfessionalRepository
 import fr.luteal.core.model.JournalEvent
 import fr.luteal.core.model.JournalEventType
+import fr.luteal.core.model.PainType
 import fr.luteal.core.model.meds.Medication
+import fr.luteal.core.model.meds.formatUnits
 import fr.luteal.core.model.professional.Appointment
 import fr.luteal.core.model.professional.Professional
 import fr.luteal.core.model.report.ClinicalSynthesis
@@ -45,8 +50,7 @@ data class TimelineFilters(
     val kinds: Set<TimelineVisitKind> = TimelineVisitKind.FILTERABLE_ALL,
     val showDetails: Boolean = true,
     val periodDays: Int? = null,
-    val sinceLastVisit: Boolean = false,
-    val selectedEventId: String? = null
+    val sinceLastVisit: Boolean = false
 )
 
 data class TimelineUiState(
@@ -55,7 +59,6 @@ data class TimelineUiState(
     val professionals: List<Professional> = emptyList(),
     val summary: SinceLastVisitSummary? = null,
     val filters: TimelineFilters = TimelineFilters(),
-    val selected: TimelineVisit? = null,
     val sinceLastVisitAvailable: Boolean = false
 )
 
@@ -67,7 +70,8 @@ class TimelineViewModel @Inject constructor(
     medicationIntakeRepository: MedicationIntakeRepository,
     medicationRepository: MedicationRepository,
     private val dailyRecapRepository: DailyRecapRepository,
-    private val clock: Clock
+    private val clock: Clock,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val filters = MutableStateFlow(TimelineFilters())
     private var cachedSource: TimelineSource? = null
@@ -90,13 +94,13 @@ class TimelineViewModel @Inject constructor(
     fun toggleProfessional(id: String) {
         val current = filters.value.professionalIds
         val next = if (id in current) current - id else current + id
-        filters.value = filters.value.copy(professionalIds = next, selectedEventId = null, sinceLastVisit = false)
+        filters.value = filters.value.copy(professionalIds = next, sinceLastVisit = false)
     }
 
     fun toggleKind(kind: TimelineVisitKind) {
         val current = filters.value.kinds
         val next = if (kind in current) current - kind else current + kind
-        filters.value = filters.value.copy(kinds = next, selectedEventId = null)
+        filters.value = filters.value.copy(kinds = next)
     }
 
     fun setShowDetails(enabled: Boolean) {
@@ -104,15 +108,11 @@ class TimelineViewModel @Inject constructor(
     }
 
     fun setPeriodDays(days: Int?) {
-        filters.value = filters.value.copy(periodDays = days, sinceLastVisit = false, selectedEventId = null)
+        filters.value = filters.value.copy(periodDays = days, sinceLastVisit = false)
     }
 
     fun setSinceLastVisit(enabled: Boolean) {
         filters.value = filters.value.copy(sinceLastVisit = enabled, periodDays = if (enabled) null else filters.value.periodDays)
-    }
-
-    fun select(eventId: String?) {
-        filters.value = filters.value.copy(selectedEventId = eventId)
     }
 
     suspend fun buildSynthesis(sections: Set<SynthesisPdfSection>): ClinicalSynthesis = withContext(Dispatchers.Default) {
@@ -157,7 +157,9 @@ class TimelineViewModel @Inject constructor(
                 professionals = professionalsById,
                 intakeLabel = intakeLabels[event.id],
                 childEvents = children[event.id].orEmpty(),
-                zone = zone
+                zone = zone,
+                zoneLabel = { SynthesisPdfLabels.zoneHumanLabel(context, it) },
+                painTypeLabel = { id -> PainType.fromId(id)?.let { context.getString(it.labelRes) } ?: id }
             )
         }
         val window = resolveWindow(current, data, now, zone)
@@ -209,7 +211,6 @@ class TimelineViewModel @Inject constructor(
             professionals = data.professionals.sortedBy { it.name },
             summary = summary,
             filters = current,
-            selected = filtered.find { it.eventId == current.selectedEventId },
             sinceLastVisitAvailable = sinceLastVisitAvailable
         )
     }
@@ -283,7 +284,7 @@ class TimelineViewModel @Inject constructor(
         medications: List<Medication>
     ): Map<String, String> = intakes.associate { row ->
         val name = medications.find { it.id == row.medicationId }?.name ?: row.medicationId
-        val units = if (row.units % 1.0 == 0.0) row.units.toInt().toString() else row.units.toString()
+        val units = formatUnits(row.units)
         row.eventId to "$name · $units"
     }
 

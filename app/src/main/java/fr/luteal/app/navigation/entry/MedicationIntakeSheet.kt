@@ -2,25 +2,18 @@ package fr.luteal.app.navigation.entry
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import fr.luteal.core.designsystem.component.LutealTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,23 +26,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
-import fr.luteal.core.common.LocalizedDateFormatter
 import fr.luteal.core.designsystem.component.DateTimeField
 import fr.luteal.core.designsystem.component.EntryScaffold
 import fr.luteal.core.designsystem.component.LutealSecondaryButton
-import fr.luteal.core.designsystem.component.PainScale
-import fr.luteal.core.designsystem.component.bodymap.BodyMap
-import fr.luteal.core.designsystem.theme.LutealSpacing
+import fr.luteal.core.designsystem.component.LutealTextField
 import fr.luteal.core.model.PainMark
 import fr.luteal.core.model.meds.AlertSeverity
 import fr.luteal.core.model.meds.SafetyAlert
 import fr.luteal.core.model.meds.SafetyAlertType
 import fr.luteal.core.model.meds.SafetyReport
-import java.time.Instant
+import fr.luteal.core.model.meds.formatUnits
+import fr.luteal.core.model.meds.parseDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.UUID
 import kotlinx.coroutines.launch
 
 @Composable
@@ -74,10 +64,8 @@ fun MedicationIntakeSheet(
     }
     var intensity by remember { mutableStateOf<Int?>(null) }
     var marks by remember { mutableStateOf<List<PainMark>>(emptyList()) }
-    var showMap by remember { mutableStateOf(false) }
     var afterIntensity by remember { mutableStateOf<Int?>(null) }
     var afterMarks by remember { mutableStateOf<List<PainMark>>(emptyList()) }
-    var showAfterMap by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<SafetyReport?>(null) }
     var askDanger by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -90,11 +78,11 @@ fun MedicationIntakeSheet(
         val intake = viewModel.intakeForEvent(id) ?: return@LaunchedEffect
         at = LocalDateTime.ofInstant(event.startAt, zone)
         medicationId = intake.medicationId
-        units = intake.units.toString()
-        marks = event.marks
+        units = formatUnits(intake.units)
+        marks = event.marks.placed()
         intensity = event.marks.maxOfOrNull { it.intensity }
         val after = viewModel.painCheckFor(id)
-        afterMarks = after?.marks.orEmpty()
+        afterMarks = after?.marks.orEmpty().placed()
         afterIntensity = after?.marks?.maxOfOrNull { it.intensity }
         scheduleNextReminder = viewModel.isNextReminderScheduled(id)
     }
@@ -127,7 +115,7 @@ fun MedicationIntakeSheet(
         )
     }
     val selected = catalog.medications.find { it.id == medicationId }
-    val unitCount = units.toDoubleOrNull()
+    val unitCount = parseDecimal(units)
     val filtering = selected == null || query != selected.name
     val medicationOptions = catalog.medications.filter { medication ->
         !medication.archived && (
@@ -138,16 +126,6 @@ fun MedicationIntakeSheet(
     LaunchedEffect(medicationId, catalog.medications) {
         val name = catalog.medications.find { it.id == medicationId }?.name ?: return@LaunchedEffect
         if (query.isBlank()) query = name
-    }
-
-    fun saveAfterPain(eventId: String?) {
-        if (eventId == null) return
-        val marks = marksWith(afterIntensity, afterMarks)
-        scope.launch {
-            if (marks.isNotEmpty()) {
-                viewModel.savePainCheck(eventId, marks)
-            }
-        }
     }
 
     fun persistIntake(dangerAcknowledged: Boolean) {
@@ -163,7 +141,10 @@ fun MedicationIntakeSheet(
                 existingEventId,
                 scheduleNextReminder
             )
-            saveAfterPain(existingEventId)
+            val after = marksWith(afterIntensity, afterMarks)
+            if (existingEventId != null && after.isNotEmpty()) {
+                viewModel.savePainCheck(existingEventId, after)
+            }
             onDismiss()
         }
     }
@@ -174,7 +155,7 @@ fun MedicationIntakeSheet(
         if (id == null || count == null || count <= 0.0) {
             report = null
         } else {
-            report = viewModel.evaluate(id, count, at.atZone(zone).toInstant())
+            report = viewModel.evaluate(id, count, at.atZone(zone).toInstant(), existingEventId)
         }
     }
 
@@ -249,23 +230,21 @@ fun MedicationIntakeSheet(
                     )
                 }
             }
-            Text(stringResource(R.string.intake_pain_before))
-            PainScale(value = intensity, onValueChange = { intensity = it })
-            TextButton(onClick = { showMap = !showMap }) {
-                Text(stringResource(R.string.intake_body_map))
-            }
-            if (showMap) {
-                BodyMap(marks = marks, onMarksChange = { marks = it })
-            }
+            PainEntry(
+                title = stringResource(R.string.intake_pain_before),
+                intensity = intensity,
+                onIntensityChange = { intensity = it },
+                placed = marks,
+                onPlacedChange = { marks = it }
+            )
             if (existingEventId != null) {
-                Text(stringResource(R.string.intake_pain_after))
-                PainScale(value = afterIntensity, onValueChange = { afterIntensity = it })
-                TextButton(onClick = { showAfterMap = !showAfterMap }) {
-                    Text(stringResource(R.string.intake_body_map))
-                }
-                if (showAfterMap) {
-                    BodyMap(marks = afterMarks, onMarksChange = { afterMarks = it })
-                }
+                PainEntry(
+                    title = stringResource(R.string.intake_pain_after),
+                    intensity = afterIntensity,
+                    onIntensityChange = { afterIntensity = it },
+                    placed = afterMarks,
+                    onPlacedChange = { afterMarks = it }
+                )
             }
             if (existingEventId != null) {
                 LutealSecondaryButton(
@@ -293,11 +272,6 @@ fun MedicationIntakeSheet(
         )
     }
 
-}
-
-private fun marksWith(intensity: Int?, marks: List<PainMark>): List<PainMark> {
-    if (intensity == null || marks.isNotEmpty()) return marks
-    return listOf(PainMark(UUID.randomUUID().toString(), "non_localisee", intensity, emptyList()))
 }
 
 @Composable

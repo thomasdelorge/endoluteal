@@ -8,10 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -53,9 +49,8 @@ fun PainScale(
     onValueChange: (Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var touched by remember { mutableStateOf(value != null) }
     val sliderValue = (value ?: 0).toFloat()
-    val hint = if (!touched) {
+    val hint = if (value == null) {
         stringResource(R.string.pain_hint_prompt)
     } else {
         val level = sliderValue.roundToInt()
@@ -64,17 +59,14 @@ fun PainScale(
     Column(modifier = modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         Slider(
             value = sliderValue,
-            onValueChange = { raw ->
-                touched = true
-                onValueChange(raw.roundToInt())
-            },
+            onValueChange = { raw -> onValueChange(raw.roundToInt()) },
             valueRange = 0f..10f,
             steps = 9,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("pain_scale_slider")
                 .semantics {
-                    if (touched) {
+                    if (value != null) {
                         stateDescription = sliderValue.roundToInt().toString()
                     }
                 }

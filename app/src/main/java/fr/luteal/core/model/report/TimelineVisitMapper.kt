@@ -25,7 +25,9 @@ object TimelineVisitMapper {
         intakeLabel: String?,
         childEvents: List<JournalEvent>,
         zone: ZoneId,
-        timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+        timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm"),
+        zoneLabel: (String) -> String = { it },
+        painTypeLabel: (String) -> String = { it }
     ): TimelineVisit? {
         if (!event.linkedEventId.isNullOrBlank()) return null
         val timeLabel = timeFormatter.format(event.startAt.atZone(zone))
@@ -33,8 +35,8 @@ object TimelineVisitMapper {
             JournalEventType.APPOINTMENT -> appointmentVisit(event, appointment, professionals)
             JournalEventType.HOSPITALIZATION -> hospitalizationVisit(event)
             JournalEventType.MEDICATION_INTAKE -> medicationVisit(event, intakeLabel, timeLabel, childEvents)
-            JournalEventType.SYMPTOM -> symptomVisit(event)
-            JournalEventType.CARE_SESSION -> careSessionVisit(event, timeLabel)
+            JournalEventType.SYMPTOM -> symptomVisit(event, zoneLabel, painTypeLabel)
+            JournalEventType.CARE_SESSION -> careSessionVisit(event, timeLabel, childEvents)
             JournalEventType.PAIN_CHECK -> null
         }
     }
@@ -97,10 +99,7 @@ object TimelineVisitMapper {
     ): TimelineVisit {
         val subtitle = listOfNotNull(intakeLabel, timeLabel).joinToString(" · ")
         val before = event.marks.maxOfOrNull { it.intensity }
-        val after = childEvents
-            .filter { it.type == JournalEventType.PAIN_CHECK }
-            .flatMap { it.marks }
-            .maxOfOrNull { it.intensity }
+        val after = painAfter(childEvents)
         val detail = buildString {
             if (event.notes.isNotBlank()) append(event.notes)
             before?.let {
@@ -124,7 +123,11 @@ object TimelineVisitMapper {
         )
     }
 
-    private fun symptomVisit(event: JournalEvent): TimelineVisit {
+    private fun symptomVisit(
+        event: JournalEvent,
+        zoneLabel: (String) -> String,
+        painTypeLabel: (String) -> String
+    ): TimelineVisit {
         val marks = event.marks
         val subtitle = when {
             marks.isEmpty() -> event.notes.take(80)
@@ -139,11 +142,20 @@ object TimelineVisitMapper {
             at = event.startAt,
             title = "Symptôme",
             subtitle = subtitle,
-            detail = formatMarksDetail(event.notes, marks)
+            detail = formatMarksDetail(event.notes, marks, zoneLabel, painTypeLabel)
         )
     }
 
-    private fun careSessionVisit(event: JournalEvent, timeLabel: String): TimelineVisit {
+    private fun painAfter(childEvents: List<JournalEvent>): Int? = childEvents
+        .filter { it.type == JournalEventType.PAIN_CHECK }
+        .flatMap { it.marks }
+        .maxOfOrNull { it.intensity }
+
+    private fun careSessionVisit(
+        event: JournalEvent,
+        timeLabel: String,
+        childEvents: List<JournalEvent>
+    ): TimelineVisit {
         val payload = event.payload as? EventPayload.CareSession
         val title = payload?.careTypeName?.ifBlank { null } ?: "Soin"
         val subtitle = buildList {
@@ -153,6 +165,10 @@ object TimelineVisitMapper {
         }.joinToString(" · ")
         val detail = buildString {
             payload?.painBefore?.let { append("Douleur avant : $it") }
+            painAfter(childEvents)?.let {
+                if (isNotEmpty()) appendLine()
+                append("Douleur après : $it")
+            }
             if (event.notes.isNotBlank()) {
                 if (isNotEmpty()) appendLine()
                 append(event.notes)
@@ -170,12 +186,17 @@ object TimelineVisitMapper {
         )
     }
 
-    private fun formatMarksDetail(notes: String, marks: List<PainMark>): String = buildString {
+    private fun formatMarksDetail(
+        notes: String,
+        marks: List<PainMark>,
+        zoneLabel: (String) -> String,
+        painTypeLabel: (String) -> String
+    ): String = buildString {
         if (notes.isNotBlank()) append(notes)
         marks.forEach { mark ->
             if (isNotEmpty()) appendLine()
-            val types = mark.painTypes.takeIf { it.isNotEmpty() }?.joinToString(", ")
-            append("${mark.zone} : ${mark.intensity}")
+            val types = mark.painTypes.takeIf { it.isNotEmpty() }?.joinToString(", ", transform = painTypeLabel)
+            append("${zoneLabel(mark.zone)} : ${mark.intensity}")
             if (!types.isNullOrBlank()) append(" ($types)")
         }
     }.trim()

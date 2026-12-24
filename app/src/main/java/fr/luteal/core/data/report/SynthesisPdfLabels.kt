@@ -3,6 +3,7 @@ package fr.luteal.core.data.report
 import android.content.Context
 import fr.luteal.core.designsystem.component.bodymap.ChoirPainMap
 import fr.luteal.core.model.BodyZone
+import fr.luteal.core.model.PainMark
 import fr.luteal.core.model.report.SynthesisPdfSection
 import fr.luteal.core.model.report.SynthesisTrend
 import fr.luteal.core.model.report.TimelineVisitKind
@@ -50,6 +51,7 @@ internal object SynthesisPdfLabels {
     }
 
     fun zoneHumanLabel(context: Context, zoneId: String): String {
+        if (zoneId == PainMark.UNLOCALISED_ZONE) return "Non localisée"
         BodyZone.fromId(zoneId)?.let { return context.getString(it.labelRes) }
         ChoirPainMap.regions(context).firstOrNull { it.key == zoneId }?.let { return it.title }
         return zoneId

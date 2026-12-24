@@ -43,7 +43,7 @@ fun AppointmentReportSheet(
     var showNewProfessional by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(eventId, professionals) {
+    LaunchedEffect(eventId) {
         val appointment = viewModel.getAppointment(eventId)
         val event = viewModel.getEvent(eventId)
         if (appointment != null) {

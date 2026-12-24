@@ -13,20 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import fr.luteal.core.model.report.SynthesisPdfSection
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,21 +31,24 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
 import fr.luteal.app.navigation.ScreenHeader
+import fr.luteal.core.common.LocalizedDateFormatter
+import fr.luteal.core.data.report.SynthesisPdfLabels
 import fr.luteal.core.designsystem.component.LutealCard
 import fr.luteal.core.designsystem.component.LutealPrimaryButton
 import fr.luteal.core.designsystem.component.SettingsMultiSelectDropdown
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.report.SinceLastVisitSummary
+import fr.luteal.core.model.report.SynthesisPdfSection
 import fr.luteal.core.model.report.TimelineVisit
 import fr.luteal.core.model.report.TimelineVisitKind
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TimelineScreen(
-    onOpenAppointmentDetail: (eventId: String) -> Unit = {},
+    onOpenEvent: (eventId: String) -> Unit = {},
     viewModel: TimelineViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -77,35 +76,6 @@ fun TimelineScreen(
                 showExportDialog = false
                 pendingSections = sections
                 exportPdf.launch("synthese-endoluteal.pdf")
-            }
-        )
-    }
-
-    state.selected?.let { visit ->
-        AlertDialog(
-            onDismissRequest = { viewModel.select(null) },
-            title = { Text(visit.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
-                    if (visit.subtitle.isNotBlank()) Text(visit.subtitle)
-                    if (state.filters.showDetails) {
-                        Text(
-                            text = visit.detail.ifBlank {
-                                if (visit.kind == TimelineVisitKind.APPOINTMENT) {
-                                    stringResource(R.string.timeline_no_report)
-                                } else {
-                                    ""
-                                }
-                            },
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.select(null) }) {
-                    Text(stringResource(R.string.action_close))
-                }
             }
         )
     }
@@ -215,12 +185,8 @@ fun TimelineScreen(
             }
         }
         items(state.visits, key = { it.eventId }) { visit ->
-            TimelineRow(visit, dateFormat, zone) {
-                if (visit.kind == TimelineVisitKind.APPOINTMENT) {
-                    onOpenAppointmentDetail(visit.eventId)
-                } else {
-                    viewModel.select(visit.eventId)
-                }
+            TimelineRow(visit, dateFormat, zone, showDetail = state.filters.showDetails) {
+                onOpenEvent(visit.eventId)
             }
         }
     }
@@ -243,6 +209,7 @@ private fun TimelineVisitKind.labelRes(): Int = when (this) {
 
 @Composable
 private fun SinceLastVisitCard(summary: SinceLastVisitSummary) {
+    val context = LocalContext.current
     LutealCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
             Text(stringResource(R.string.timeline_since_last_title), style = MaterialTheme.typography.titleMedium)
@@ -250,14 +217,14 @@ private fun SinceLastVisitCard(summary: SinceLastVisitSummary) {
                 Text(
                     stringResource(
                         R.string.timeline_week_pain,
-                        week.weekStart.toString(),
+                        LocalizedDateFormatter.formatNumericDate(week.weekStart),
                         week.average,
                         week.max
                     )
                 )
             }
             summary.zonePeaks.forEach { peak ->
-                Text(stringResource(R.string.timeline_zone_peak, peak.zone, peak.max))
+                Text(stringResource(R.string.timeline_zone_peak, SynthesisPdfLabels.zoneHumanLabel(context, peak.zone), peak.max))
             }
             summary.intakes.forEach { intake ->
                 Text(stringResource(R.string.timeline_intake_count, intake.name, intake.count))
@@ -273,6 +240,7 @@ private fun TimelineRow(
     visit: TimelineVisit,
     dateFormat: DateTimeFormatter,
     zone: ZoneId,
+    showDetail: Boolean,
     onClick: () -> Unit
 ) {
     LutealCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
@@ -282,7 +250,9 @@ private fun TimelineRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
-            Text(visit.title, style = MaterialTheme.typography.titleMedium)
+            if (visit.title != timelineKindLabel(visit.kind)) {
+                Text(visit.title, style = MaterialTheme.typography.titleMedium)
+            }
             Text(
                 visit.at.atZone(zone).toLocalDate().format(dateFormat),
                 style = MaterialTheme.typography.bodySmall,
@@ -290,6 +260,9 @@ private fun TimelineRow(
             )
             if (visit.subtitle.isNotBlank()) {
                 Text(visit.subtitle, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (showDetail && visit.detail.isNotBlank()) {
+                Text(visit.detail, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
