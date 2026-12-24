@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -27,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import fr.luteal.app.R
+import fr.luteal.core.designsystem.component.ConfirmDialog
 import fr.luteal.core.designsystem.component.LutealCard
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.professional.AppointmentAttachment
@@ -60,6 +60,7 @@ fun AppointmentAttachmentTile(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val isAudio = attachment.mimeType.startsWith("audio/")
     val isTranscript = attachment.role == AppointmentAttachmentRole.TRANSCRIPT
     val running = job is AttachmentJobState.Running && job.attachmentId == attachment.id
@@ -73,14 +74,25 @@ fun AppointmentAttachmentTile(
         }
     }.joinToString(" · ")
 
+    if (confirmDelete && onDelete != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.appointment_attachment_delete_title),
+            body = stringResource(R.string.appointment_attachment_delete_body, attachment.displayName),
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+
     LutealCard(
         modifier = modifier.fillMaxWidth(),
         onClick = { openAppointmentAttachment(context, attachment) }
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(LutealSpacing.md),
+                .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
         ) {
@@ -132,7 +144,7 @@ fun AppointmentAttachmentTile(
                                 text = { Text(stringResource(R.string.appointment_attachment_delete)) },
                                 onClick = {
                                     menuOpen = false
-                                    onDelete()
+                                    confirmDelete = true
                                 }
                             )
                         }

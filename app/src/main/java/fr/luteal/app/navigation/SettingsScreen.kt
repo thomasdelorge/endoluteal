@@ -1,48 +1,41 @@
 package fr.luteal.app.navigation
 
 import android.os.Build
-import androidx.core.content.ContextCompat
-import fr.luteal.core.model.NotificationVisibility
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Storage
-import fr.luteal.app.navigation.settings.OpenRouterSettingsCard
-import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import fr.luteal.core.designsystem.component.LutealTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,53 +46,50 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import fr.luteal.app.BuildConfig
 import fr.luteal.app.R
 import fr.luteal.app.backup.AutoBackupCard
 import fr.luteal.app.calendar.CalendarImportSettingsCard
-import fr.luteal.app.navigation.recap.MonthlyScoreHistoryCard
+import fr.luteal.app.navigation.settings.OpenRouterSettingsCard
 import fr.luteal.app.navigation.settings.care.CareSettingsScreen
-import fr.luteal.app.navigation.settings.professionals.ProfessionalsSettingsScreen
 import fr.luteal.app.navigation.settings.meds.MedsSettingsScreen
 import fr.luteal.app.navigation.settings.meds.TreatmentPlansSettingsScreen
-import fr.luteal.core.common.LocalizedDateFormatter
+import fr.luteal.app.navigation.settings.professionals.ProfessionalsSettingsScreen
+import fr.luteal.core.designsystem.component.CatalogScreen
+import fr.luteal.core.designsystem.component.ConfirmDialog
 import fr.luteal.core.designsystem.component.LutealCard
-import fr.luteal.core.designsystem.component.ScreenBack
 import fr.luteal.core.designsystem.component.LutealRadioRow
+import fr.luteal.core.designsystem.component.LutealSecondaryButton
+import fr.luteal.core.designsystem.component.LutealTextField
+import fr.luteal.core.designsystem.component.LutealToggleRow
 import fr.luteal.core.designsystem.component.SettingsDropdownField
 import fr.luteal.core.designsystem.component.TimeField
-import fr.luteal.core.designsystem.theme.splitAppearanceChoice
-import java.time.LocalTime
-import fr.luteal.core.designsystem.component.LutealSecondaryButton
-import fr.luteal.core.designsystem.component.LutealToggleRow
 import fr.luteal.core.designsystem.theme.LutealSpacing
+import fr.luteal.core.designsystem.theme.splitAppearanceChoice
 import fr.luteal.core.model.AutoLockTimeout
-import fr.luteal.core.model.ClinicalReportConfig
 import fr.luteal.core.model.ImportStrategy
 import fr.luteal.core.model.LutealBackupPreview
-import fr.luteal.core.model.ReportDateRangePreset
-import fr.luteal.core.model.ReportFormat
-import fr.luteal.core.model.ReportLanguage
-import java.time.Instant
+import fr.luteal.core.model.NotificationVisibility
 import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Locale
+import java.time.LocalTime
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
+    page: SettingsPage,
+    onPageChange: (SettingsPage) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val syncState by viewModel.uiState.collectAsState()
@@ -137,13 +127,6 @@ fun SettingsScreen(
     var showChangePinDialog by remember { mutableStateOf(false) }
     var showDisableLockDialog by remember { mutableStateOf(false) }
     var showTimeoutDialog by remember { mutableStateOf(false) }
-    var showMeds by remember { mutableStateOf(false) }
-    var showPlans by remember { mutableStateOf(false) }
-    var showCare by remember { mutableStateOf(false) }
-    var showProfessionals by remember { mutableStateOf(false) }
-    var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
-    var showClinicalReportDialog by remember { mutableStateOf(false) }
-    var pendingReportConfig by remember { mutableStateOf<ClinicalReportConfig?>(null) }
 
     val exportDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -159,25 +142,6 @@ fun SettingsScreen(
         if (uri != null) {
             viewModel.inspectBackup(context, uri)
         }
-    }
-
-    val reportPdfLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/pdf")
-    ) { uri ->
-        val config = pendingReportConfig
-        if (uri != null && config != null) {
-            viewModel.exportClinicalReport(context, uri, config)
-        }
-        pendingReportConfig = null
-    }
-    val reportHtmlLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/html")
-    ) { uri ->
-        val config = pendingReportConfig
-        if (uri != null && config != null) {
-            viewModel.exportClinicalReport(context, uri, config)
-        }
-        pendingReportConfig = null
     }
 
     val currentImportState = syncState.importState
@@ -198,23 +162,6 @@ fun SettingsScreen(
                 viewModel.inspectBackup(context, currentImportState.uri, password)
             },
             onDismiss = viewModel::dismissImportPreview
-        )
-    }
-
-    if (showClinicalReportDialog) {
-        ClinicalReportDialog(
-            onDismiss = { showClinicalReportDialog = false },
-            onExport = { config ->
-                showClinicalReportDialog = false
-                pendingReportConfig = config
-                val ext = if (config.format == ReportFormat.HTML) "html" else "pdf"
-                val name = "luteal_recapitulatif_medical_${LocalDate.now()}.$ext"
-                if (config.format == ReportFormat.HTML) {
-                    reportHtmlLauncher.launch(name)
-                } else {
-                    reportPdfLauncher.launch(name)
-                }
-            }
         )
     }
 
@@ -270,200 +217,79 @@ fun SettingsScreen(
         )
     }
 
-    val settingsSubScreenOpen = showMeds || showPlans || showCare || showProfessionals || settingsSection != null
-    BackHandler(enabled = settingsSubScreenOpen) {
-        when {
-            showMeds -> showMeds = false
-            showPlans -> showPlans = false
-            showCare -> showCare = false
-            showProfessionals -> showProfessionals = false
-            settingsSection != null -> settingsSection = null
-        }
-    }
+    val back = { onPageChange(page.parent ?: SettingsPage.HUB) }
+    BackHandler(enabled = page.parent != null, onBack = back)
 
-    if (showMeds) {
-        MedsSettingsScreen(onBack = { showMeds = false })
-        return
-    }
-
-    if (showPlans) {
-        TreatmentPlansSettingsScreen(onBack = { showPlans = false })
-        return
-    }
-
-    if (showCare) {
-        CareSettingsScreen(onBack = { showCare = false })
-        return
-    }
-
-    if (showProfessionals) {
-        ProfessionalsSettingsScreen(onBack = { showProfessionals = false })
-        return
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = LutealSpacing.md, vertical = LutealSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(LutealSpacing.md)
-    ) {
-        ScreenHeader(
-            title = stringResource(R.string.settings_title),
-            subtitle = stringResource(R.string.settings_subtitle)
+    when (page) {
+        SettingsPage.HUB -> SettingsHub(onOpen = onPageChange)
+        SettingsPage.MEDICATIONS -> MedsSettingsScreen(onBack = back)
+        SettingsPage.PLANS -> TreatmentPlansSettingsScreen(
+            onBack = back,
+            onOpenCatalog = { onPageChange(SettingsPage.MEDICATIONS) }
         )
-        if (settingsSection == null) {
-            SettingsHubRow(Icons.Rounded.Medication, stringResource(R.string.settings_hub_health)) {
-                settingsSection = SettingsSection.HEALTH
+        SettingsPage.TENS -> CareSettingsScreen(onBack = back)
+        SettingsPage.PROFESSIONALS -> ProfessionalsSettingsScreen(onBack = back)
+        SettingsPage.HEALTH -> CatalogScreen(title = stringResource(page.titleRes), onBack = back) {
+            SettingsSectionHeader(title = stringResource(R.string.settings_lists_title))
+            listOf(
+                SettingsPage.MEDICATIONS to R.string.settings_meds_open_body,
+                SettingsPage.PLANS to R.string.settings_plans_open_body,
+                SettingsPage.TENS to R.string.settings_care_open_body,
+                SettingsPage.PROFESSIONALS to R.string.settings_professionals_open_body
+            ).forEach { (target, body) ->
+                SettingsHubRow(target, stringResource(body)) { onPageChange(target) }
             }
-            SettingsHubRow(Icons.Rounded.Notifications, stringResource(R.string.settings_hub_reminders)) {
-                settingsSection = SettingsSection.REMINDERS
+            SettingsSectionHeader(title = stringResource(R.string.agenda_action_daily_recap))
+            LutealCard(modifier = Modifier.fillMaxWidth()) {
+                LutealToggleRow(
+                    title = stringResource(R.string.settings_hide_dyspareunia_recap_title),
+                    description = stringResource(R.string.settings_hide_dyspareunia_recap_body),
+                    checked = syncState.hideDyspareuniaInRecap,
+                    onCheckedChange = viewModel::setHideDyspareuniaInRecap
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                LutealToggleRow(
+                    title = stringResource(R.string.settings_hide_libido_recap_title),
+                    description = stringResource(R.string.settings_hide_libido_recap_body),
+                    checked = syncState.hideLibidoInRecap,
+                    onCheckedChange = viewModel::setHideLibidoInRecap
+                )
             }
-            SettingsHubRow(Icons.Rounded.Palette, stringResource(R.string.settings_hub_appearance)) {
-                settingsSection = SettingsSection.APPEARANCE
-            }
-            SettingsHubRow(Icons.Rounded.Storage, stringResource(R.string.settings_hub_data)) {
-                settingsSection = SettingsSection.DATA
-            }
-            SettingsHubRow(Icons.Rounded.AutoAwesome, stringResource(R.string.settings_hub_ai)) {
-                settingsSection = SettingsSection.AI
-            }
-            SettingsHubRow(Icons.Rounded.Shield, stringResource(R.string.settings_hub_security)) {
-                settingsSection = SettingsSection.SECURITY
-            }
-        Text(
-            text = stringResource(R.string.settings_app_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = LutealSpacing.sm)
-        )
-        } else {
-            ScreenBack(onClick = { settingsSection = null })
-            when (settingsSection) {
-                SettingsSection.HEALTH -> {
-        SettingsSectionHeader(title = stringResource(R.string.settings_meds_title))
-        LutealCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showMeds = true }
-                    .padding(vertical = LutealSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Medication, contentDescription = null)
-                Column {
-                    Text(stringResource(R.string.settings_meds_open), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.settings_meds_open_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            SettingsSectionHeader(title = stringResource(R.string.settings_temperature_unit_title))
+            LutealCard(modifier = Modifier.fillMaxWidth()) {
+                LutealRadioRow(
+                    title = stringResource(R.string.bbt_unit_celsius),
+                    selected = syncState.temperatureUnit == "CELSIUS",
+                    onClick = { viewModel.setTemperatureUnit("CELSIUS") }
+                )
+                LutealRadioRow(
+                    title = stringResource(R.string.bbt_unit_fahrenheit),
+                    selected = syncState.temperatureUnit == "FAHRENHEIT",
+                    onClick = { viewModel.setTemperatureUnit("FAHRENHEIT") }
+                )
             }
         }
-        LutealCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showPlans = true }
-                    .padding(vertical = LutealSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Sync, contentDescription = null)
-                Column {
-                    Text(stringResource(R.string.settings_plans_open), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.settings_plans_open_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        SettingsSectionHeader(title = stringResource(R.string.settings_care_title))
-        LutealCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showCare = true }
-                    .padding(vertical = LutealSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Spa, contentDescription = null)
-                Column {
-                    Text(stringResource(R.string.settings_care_open), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.settings_care_open_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        SettingsSectionHeader(title = stringResource(R.string.settings_professionals_title))
-        LutealCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showProfessionals = true }
-                    .padding(vertical = LutealSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.HealthAndSafety, contentDescription = null)
-                Column {
-                    Text(stringResource(R.string.settings_professionals_open), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.settings_professionals_open_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-                }
-                SettingsSection.REMINDERS -> {
-        NotificationSettingsCard(
-            state = syncState,
-            onToggleMaster = onToggleNotificationsMaster,
-            onToggleDaily = viewModel::setDailyCheckInEnabled,
-            onDailyTimeChange = viewModel::setDailyCheckInTime,
-            onToggleWindow = viewModel::setPeriodWindowNotificationEnabled,
-            onWindowLeadDaysChange = viewModel::setPeriodWindowLeadDays,
-            onToggleLate = viewModel::setLateCycleNotificationEnabled,
-            onVisibilityChange = viewModel::setNotificationVisibilityMode,
-            onCustomTitleChange = viewModel::setNotificationCustomTitle,
-            onCustomBodyChange = viewModel::setNotificationCustomBody
-        )
-        CalendarImportSettingsCard()
-                }
-                SettingsSection.APPEARANCE -> {
-        LutealCard(modifier = Modifier.fillMaxWidth()) {
-            LutealToggleRow(
-                title = stringResource(R.string.settings_hide_dyspareunia_recap_title),
-                description = stringResource(R.string.settings_hide_dyspareunia_recap_body),
-                checked = syncState.hideDyspareuniaInRecap,
-                onCheckedChange = viewModel::setHideDyspareuniaInRecap
+        SettingsPage.REMINDERS -> CatalogScreen(title = stringResource(page.titleRes), onBack = back) {
+            NotificationSettingsCard(
+                state = syncState,
+                onToggleMaster = onToggleNotificationsMaster,
+                onToggleDaily = viewModel::setDailyCheckInEnabled,
+                onDailyTimeChange = viewModel::setDailyCheckInTime,
+                onToggleWindow = viewModel::setPeriodWindowNotificationEnabled,
+                onWindowLeadDaysChange = viewModel::setPeriodWindowLeadDays,
+                onToggleLate = viewModel::setLateCycleNotificationEnabled,
+                onVisibilityChange = viewModel::setNotificationVisibilityMode,
+                onCustomTitleChange = viewModel::setNotificationCustomTitle,
+                onCustomBodyChange = viewModel::setNotificationCustomBody
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            LutealToggleRow(
-                title = stringResource(R.string.settings_hide_libido_recap_title),
-                description = stringResource(R.string.settings_hide_libido_recap_body),
-                checked = syncState.hideLibidoInRecap,
-                onCheckedChange = viewModel::setHideLibidoInRecap
+            PainFollowupCard(
+                minutes = syncState.painFollowupDelayMinutes,
+                onChange = viewModel::setPainFollowupDelayMinutes
             )
+            SettingsSectionHeader(title = stringResource(R.string.settings_calendar_title))
+            CalendarImportSettingsCard()
         }
-        SettingsSectionHeader(title = stringResource(R.string.settings_appearance_title))
-
-        LutealCard(modifier = Modifier.fillMaxWidth()) {
+        SettingsPage.APPEARANCE -> CatalogScreen(title = stringResource(page.titleRes), onBack = back) {
             Text(
                 text = stringResource(R.string.settings_appearance_body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -482,111 +308,181 @@ fun SettingsScreen(
                     viewModel.setColorPalette(palette)
                 }
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingsInformationRow(
-                icon = Icons.Rounded.HealthAndSafety,
-                title = stringResource(R.string.settings_about_title),
-                body = stringResource(R.string.settings_about_body)
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(
-                text = stringResource(R.string.settings_temperature_unit_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-            LutealRadioRow(
-                title = stringResource(R.string.bbt_unit_celsius),
-                selected = syncState.temperatureUnit == "CELSIUS",
-                onClick = { viewModel.setTemperatureUnit("CELSIUS") }
-            )
-            LutealRadioRow(
-                title = stringResource(R.string.bbt_unit_fahrenheit),
-                selected = syncState.temperatureUnit == "FAHRENHEIT",
-                onClick = { viewModel.setTemperatureUnit("FAHRENHEIT") }
-            )
         }
-                }
-                SettingsSection.DATA -> {
-        SettingsSectionHeader(title = stringResource(R.string.settings_data_management_title))
-
-        DataManagementCard(
-            exportState = syncState.exportState,
-            wipeState = syncState.wipeState,
-            importState = syncState.importState,
-            reportExportState = syncState.reportExportState,
-            onExportRequested = {
-                exportDocumentLauncher.launch("luteal_backup_${LocalDate.now()}.json")
-            },
-            onImportRequested = {
-                importDocumentLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
-            },
-            onClinicalReportRequested = { showClinicalReportDialog = true },
-            onWipeRequested = { showWipeConfirmDialog = true },
-            onDismissExportState = viewModel::clearExportState,
-            onDismissWipeState = viewModel::clearWipeState,
-            onDismissImportState = viewModel::clearImportState,
-            onDismissReportExportState = viewModel::clearReportExportState
-        )
-        AutoBackupCard()
-        MonthlyScoreHistoryCard()
-                }
-                SettingsSection.AI -> {
-                    LaunchedEffect(syncState.openRouterAiEnabled) {
-                        if (syncState.openRouterAiEnabled) {
-                            viewModel.refreshOpenRouterModels()
-                        } else {
-                            viewModel.clearOpenRouterModels()
-                        }
-                    }
-                    SettingsSectionHeader(title = stringResource(R.string.settings_ai_section_title))
-                    Text(
-                        text = stringResource(R.string.settings_ai_section_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OpenRouterSettingsCard(
-                        aiEnabled = syncState.openRouterAiEnabled,
-                        onAiEnabledChange = viewModel::setOpenRouterAiEnabled,
-                        sttModel = syncState.openRouterSttModel,
-                        summaryModel = syncState.openRouterSummaryModel,
-                        sttLanguage = syncState.openRouterSttLanguage,
-                        diarizationEnabled = syncState.openRouterSttDiarizationEnabled,
-                        hasApiKey = syncState.hasOpenRouterApiKey,
-                        modelsState = openRouterModels,
-                        onRefreshModels = { viewModel.refreshOpenRouterModels(forceRefresh = true) },
-                        onSttModelChange = viewModel::setOpenRouterSttModel,
-                        onSummaryModelChange = viewModel::setOpenRouterSummaryModel,
-                        onLanguageChange = viewModel::setOpenRouterSttLanguage,
-                        onDiarizationChange = viewModel::setOpenRouterSttDiarizationEnabled,
-                        onApiKeyChange = viewModel::setOpenRouterApiKey
-                    )
-                }
-                SettingsSection.SECURITY -> {
-        SecurityCard(
-            isAppLockEnabled = syncState.isAppLockEnabled,
-            isBiometricEnabled = syncState.isBiometricEnabled,
-            isBiometricHardwareAvailable = syncState.isBiometricHardwareAvailable,
-            autoLockTimeout = syncState.autoLockTimeout,
-            isScreenMaskingEnabled = syncState.isScreenMaskingEnabled,
-            onToggleAppLock = { enable ->
-                if (enable) {
-                    showSetPinDialog = true
+        SettingsPage.DATA -> CatalogScreen(title = stringResource(page.titleRes), onBack = back) {
+            DataManagementCard(
+                exportState = syncState.exportState,
+                wipeState = syncState.wipeState,
+                importState = syncState.importState,
+                onExportRequested = {
+                    exportDocumentLauncher.launch("endoluteal_sauvegarde_${LocalDate.now()}.json")
+                },
+                onImportRequested = {
+                    importDocumentLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                },
+                onWipeRequested = { showWipeConfirmDialog = true },
+                onDismissExportState = viewModel::clearExportState,
+                onDismissWipeState = viewModel::clearWipeState,
+                onDismissImportState = viewModel::clearImportState
+            )
+            AutoBackupCard()
+        }
+        SettingsPage.AI -> CatalogScreen(title = stringResource(page.titleRes), onBack = back) {
+            LaunchedEffect(syncState.openRouterAiEnabled) {
+                if (syncState.openRouterAiEnabled) {
+                    viewModel.refreshOpenRouterModels()
                 } else {
-                    showDisableLockDialog = true
+                    viewModel.clearOpenRouterModels()
                 }
-            },
-            onToggleBiometric = viewModel::setBiometricEnabled,
-            onOpenTimeoutSelector = { showTimeoutDialog = true },
-            onOpenChangePin = { showChangePinDialog = true },
-            onToggleScreenMasking = viewModel::setScreenMaskingEnabled
-        )
-                }
-                null -> Unit
             }
+            Text(
+                text = stringResource(R.string.settings_ai_section_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OpenRouterSettingsCard(
+                aiEnabled = syncState.openRouterAiEnabled,
+                onAiEnabledChange = viewModel::setOpenRouterAiEnabled,
+                sttModel = syncState.openRouterSttModel,
+                summaryModel = syncState.openRouterSummaryModel,
+                sttLanguage = syncState.openRouterSttLanguage,
+                diarizationEnabled = syncState.openRouterSttDiarizationEnabled,
+                hasApiKey = syncState.hasOpenRouterApiKey,
+                modelsState = openRouterModels,
+                onRefreshModels = { viewModel.refreshOpenRouterModels(forceRefresh = true) },
+                onSttModelChange = viewModel::setOpenRouterSttModel,
+                onSummaryModelChange = viewModel::setOpenRouterSummaryModel,
+                onLanguageChange = viewModel::setOpenRouterSttLanguage,
+                onDiarizationChange = viewModel::setOpenRouterSttDiarizationEnabled,
+                onApiKeyChange = viewModel::setOpenRouterApiKey
+            )
         }
-        Spacer(Modifier.height(LutealSpacing.md))
+        SettingsPage.SECURITY -> CatalogScreen(title = stringResource(page.titleRes), onBack = back) {
+            SecurityCard(
+                isAppLockEnabled = syncState.isAppLockEnabled,
+                isBiometricEnabled = syncState.isBiometricEnabled,
+                isBiometricHardwareAvailable = syncState.isBiometricHardwareAvailable,
+                autoLockTimeout = syncState.autoLockTimeout,
+                isScreenMaskingEnabled = syncState.isScreenMaskingEnabled,
+                onToggleAppLock = { enable ->
+                    if (enable) {
+                        showSetPinDialog = true
+                    } else {
+                        showDisableLockDialog = true
+                    }
+                },
+                onToggleBiometric = viewModel::setBiometricEnabled,
+                onOpenTimeoutSelector = { showTimeoutDialog = true },
+                onOpenChangePin = { showChangePinDialog = true },
+                onToggleScreenMasking = viewModel::setScreenMaskingEnabled
+            )
+        }
     }
 }
 
+/** Every settings page, and where its back arrow leads. */
+enum class SettingsPage(
+    @StringRes val titleRes: Int,
+    val icon: ImageVector,
+    val parent: SettingsPage?
+) {
+    HUB(R.string.settings_title, Icons.Rounded.Settings, null),
+    HEALTH(R.string.settings_hub_health, Icons.Rounded.HealthAndSafety, HUB),
+    REMINDERS(R.string.settings_hub_reminders, Icons.Rounded.Notifications, HUB),
+    APPEARANCE(R.string.settings_hub_appearance, Icons.Rounded.Palette, HUB),
+    DATA(R.string.settings_hub_data, Icons.Rounded.Storage, HUB),
+    AI(R.string.settings_hub_ai, Icons.Rounded.AutoAwesome, HUB),
+    SECURITY(R.string.settings_hub_security, Icons.Rounded.Shield, HUB),
+    MEDICATIONS(R.string.settings_meds_title, Icons.Rounded.Medication, HEALTH),
+    PLANS(R.string.meds_plans, Icons.Rounded.Event, HEALTH),
+    TENS(R.string.care_tens_programs_title, Icons.Rounded.Spa, HEALTH),
+    PROFESSIONALS(R.string.settings_professionals_title, Icons.Rounded.Person, HEALTH)
+}
+
+@Composable
+private fun SettingsHub(onOpen: (SettingsPage) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(LutealSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
+    ) {
+        ScreenHeader(
+            title = stringResource(R.string.settings_title),
+            subtitle = stringResource(R.string.settings_subtitle)
+        )
+        listOf(
+            SettingsPage.HEALTH to R.string.settings_hub_health_body,
+            SettingsPage.REMINDERS to R.string.settings_hub_reminders_body,
+            SettingsPage.APPEARANCE to R.string.settings_hub_appearance_body,
+            SettingsPage.DATA to R.string.settings_hub_data_body,
+            SettingsPage.AI to R.string.settings_hub_ai_body,
+            SettingsPage.SECURITY to R.string.settings_hub_security_body
+        ).forEach { (target, body) ->
+            SettingsHubRow(target, stringResource(body)) { onOpen(target) }
+        }
+        SettingsInformationRow(
+            icon = Icons.Rounded.Info,
+            title = stringResource(R.string.settings_about_title),
+            body = stringResource(R.string.settings_about_body)
+        )
+        Text(
+            text = stringResource(R.string.settings_app_version, BuildConfig.VERSION_NAME),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SettingsHubRow(page: SettingsPage, body: String, onClick: () -> Unit) {
+    LutealCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(LutealSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(page.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(page.titleRes), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun PainFollowupCard(minutes: Int, onChange: (Int) -> Unit) {
+    val none = stringResource(R.string.settings_pain_followup_none)
+    val options = (listOf(0, 15, 30, 45, 60, 90, 120) + minutes).distinct().sorted().map {
+        it.toString() to if (it == 0) none else stringResource(R.string.settings_pain_followup_minutes, it)
+    }
+    LutealCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
+            Text(stringResource(R.string.settings_pain_followup_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.settings_pain_followup_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            SettingsDropdownField(
+                label = stringResource(R.string.settings_pain_followup_label),
+                selectedLabel = options.first { it.first == minutes.toString() }.second,
+                options = options,
+                onSelect = { onChange(it.toInt()) }
+            )
+        }
+    }
+}
 
 @Composable
 private fun appearanceMenuOptions(): List<Pair<String, String>> {
@@ -609,35 +505,6 @@ private fun appearanceMenuOptions(): List<Pair<String, String>> {
     return themed + ("DARK|DRACULA" to stringResource(R.string.settings_palette_dracula))
 }
 
-private enum class SettingsSection {
-    HEALTH,
-    REMINDERS,
-    APPEARANCE,
-    DATA,
-    AI,
-    SECURITY
-}
-
-@Composable
-private fun SettingsHubRow(
-    icon: ImageVector,
-    title: String,
-    onClick: () -> Unit
-) {
-    LutealCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = LutealSpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(LutealSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null)
-            Text(title, style = MaterialTheme.typography.titleMedium)
-        }
-    }
-}
-
 @Composable
 private fun SecurityCard(
     isAppLockEnabled: Boolean,
@@ -652,8 +519,6 @@ private fun SecurityCard(
     onToggleScreenMasking: (Boolean) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
-        SettingsSectionHeader(title = stringResource(R.string.settings_security_title))
-
         LutealCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
                 LutealToggleRow(
@@ -737,8 +602,6 @@ private fun SetPinDialog(
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    val errorLength = stringResource(R.string.dialog_set_pin_error_length)
-    val errorMatch = stringResource(R.string.dialog_set_pin_error_match)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -820,8 +683,6 @@ private fun NotificationSettingsCard(
     onCustomBodyChange: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
-        SettingsSectionHeader(title = stringResource(R.string.settings_notifications_title))
-
         LutealCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
                 LutealToggleRow(
@@ -960,9 +821,6 @@ private fun ChangePinDialog(
     var confirmNewPin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf(false) }
-    val errorCurrent = stringResource(R.string.dialog_change_pin_error_current)
-    val errorLength = stringResource(R.string.dialog_set_pin_error_length)
-    val errorMatch = stringResource(R.string.dialog_set_pin_error_match)
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1055,7 +913,6 @@ private fun DisableLockDialog(
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf(false) }
-    val errorDisable = stringResource(R.string.dialog_disable_lock_error)
     val scope = rememberCoroutineScope()
 
     AlertDialog(
@@ -1159,59 +1016,15 @@ private fun DataManagementCard(
     exportState: DataExportState,
     wipeState: DataWipeState,
     importState: DataImportState,
-    reportExportState: DataExportState,
     onExportRequested: () -> Unit,
     onImportRequested: () -> Unit,
-    onClinicalReportRequested: () -> Unit,
     onWipeRequested: () -> Unit,
     onDismissExportState: () -> Unit,
     onDismissWipeState: () -> Unit,
-    onDismissImportState: () -> Unit,
-    onDismissReportExportState: () -> Unit
+    onDismissImportState: () -> Unit
 ) {
     LutealCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
-            Text(
-                text = stringResource(R.string.settings_report_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = stringResource(R.string.settings_report_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            LutealSecondaryButton(
-                text = when (reportExportState) {
-                    is DataExportState.Loading -> stringResource(R.string.settings_export_in_progress)
-                    else -> stringResource(R.string.settings_report_action)
-                },
-                onClick = onClinicalReportRequested,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = reportExportState !is DataExportState.Loading
-            )
-            when (reportExportState) {
-                is DataExportState.Success -> Text(
-                    text = stringResource(R.string.settings_report_success),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                is DataExportState.Error -> Column(
-                    verticalArrangement = Arrangement.spacedBy(LutealSpacing.xxs)
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_report_error),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    TextButton(onClick = onDismissReportExportState) {
-                        Text(text = stringResource(R.string.action_close))
-                    }
-                }
-                else -> Unit
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
             Text(
                 text = stringResource(R.string.settings_export_title),
                 style = MaterialTheme.typography.titleMedium
@@ -1475,39 +1288,12 @@ private fun ClearAllDataDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.settings_wipe_dialog_title),
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.settings_wipe_dialog_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_wipe_dialog_confirm),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        }
+    ConfirmDialog(
+        title = stringResource(R.string.settings_wipe_dialog_title),
+        body = stringResource(R.string.settings_wipe_dialog_body),
+        confirmText = stringResource(R.string.settings_wipe_dialog_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss
     )
 }
 

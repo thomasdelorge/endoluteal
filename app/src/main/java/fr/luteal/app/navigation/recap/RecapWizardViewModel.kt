@@ -12,12 +12,12 @@ import fr.luteal.core.data.repository.TreatmentPlanRepository
 import fr.luteal.core.data.repository.UserRepository
 import fr.luteal.core.domain.RecapCycleWriter
 import fr.luteal.core.model.AgeBand
-import fr.luteal.core.model.CycleEstimateCalculator
-import fr.luteal.core.model.CycleEstimateResult
 import fr.luteal.core.model.CurrentCyclePhase
 import fr.luteal.core.model.CurrentCyclePhaseCalculator
-import fr.luteal.core.model.CyclePhase
+import fr.luteal.core.model.CycleEstimateCalculator
+import fr.luteal.core.model.CycleEstimateResult
 import fr.luteal.core.model.PhaseCertainty
+import fr.luteal.core.model.meds.continuousHormonalActive
 import fr.luteal.core.model.recap.DailyRecap
 import fr.luteal.core.model.recap.RecapBowelPayload
 import fr.luteal.core.model.recap.RecapCyclePayload
@@ -25,7 +25,6 @@ import fr.luteal.core.model.recap.RecapGeneralPayload
 import fr.luteal.core.model.recap.RecapPainPayload
 import fr.luteal.core.model.recap.RecapPsyPayload
 import fr.luteal.core.model.recap.RecapStep
-import fr.luteal.core.model.meds.continuousHormonalActive
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -38,6 +37,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @HiltViewModel
 class RecapWizardViewModel @Inject constructor(
@@ -50,6 +51,9 @@ class RecapWizardViewModel @Inject constructor(
     private val notificationScheduler: NotificationScheduler,
     private val clock: Clock
 ) : ViewModel() {
+    /** Each step rewrites the whole row: two saves in a row must not read the same version. */
+    private val writes = Mutex()
+
     private val _recapDate = MutableStateFlow<LocalDate?>(null)
     val recapDate: StateFlow<LocalDate?> = _recapDate.asStateFlow()
 
@@ -71,39 +75,35 @@ class RecapWizardViewModel @Inject constructor(
         if (_recapDate.value == date && _recap.value != null) return
         _recapDate.value = date
         viewModelScope.launch {
-            val existing = dailyRecapRepository.get(date)
-            _recap.value = existing ?: DailyRecap.empty(date, clock.instant())
+            writes.withLock {
+                val existing = dailyRecapRepository.get(date)
+                _recap.value = existing ?: DailyRecap.empty(date, clock.instant())
+            }
             refreshCycleUi(date)
-        }
-    }
-
-    fun completeStep(step: RecapStep) {
-        val date = _recapDate.value ?: return
-        viewModelScope.launch {
-            dailyRecapRepository.markStepComplete(date, step)
-            _recap.value = dailyRecapRepository.get(date)
         }
     }
 
     fun finishCycleStep(payload: RecapCyclePayload, onDone: () -> Unit) {
         val date = _recapDate.value ?: return
         viewModelScope.launch {
-            val now = clock.instant()
-            val current = dailyRecapRepository.get(date) ?: DailyRecap.empty(date, now)
-            dailyRecapRepository.upsert(current.copy(cycle = payload, updatedAt = now))
-            val cycles = cycleRepository.getCyclesOnce()
-            RecapCycleWriter.apply(
-                date = date,
-                payload = payload,
-                cycles = cycles,
-                dailyEntryRepository = dailyEntryRepository,
-                biomarkerRepository = biomarkerRepository,
-                cycleRepository = cycleRepository,
-                clock = clock
-            )
-            dailyRecapRepository.markStepComplete(date, RecapStep.CYCLE)
-            notificationScheduler.reconcileAllSchedules()
-            _recap.value = dailyRecapRepository.get(date)
+            writes.withLock {
+                val now = clock.instant()
+                val current = dailyRecapRepository.get(date) ?: DailyRecap.empty(date, now)
+                dailyRecapRepository.upsert(current.copy(cycle = payload, updatedAt = now))
+                val cycles = cycleRepository.getCyclesOnce()
+                RecapCycleWriter.apply(
+                    date = date,
+                    payload = payload,
+                    cycles = cycles,
+                    dailyEntryRepository = dailyEntryRepository,
+                    biomarkerRepository = biomarkerRepository,
+                    cycleRepository = cycleRepository,
+                    clock = clock
+                )
+                dailyRecapRepository.markStepComplete(date, RecapStep.CYCLE)
+                notificationScheduler.reconcileAllSchedules()
+                show(date)
+            }
             onDone()
         }
     }
@@ -139,13 +139,21 @@ class RecapWizardViewModel @Inject constructor(
     ) {
         val date = _recapDate.value ?: return
         viewModelScope.launch {
-            val now = clock.instant()
-            val current = dailyRecapRepository.get(date) ?: DailyRecap.empty(date, now)
-            dailyRecapRepository.upsert(merge(current, now))
-            dailyRecapRepository.markStepComplete(date, step)
-            _recap.value = dailyRecapRepository.get(date)
+            writes.withLock {
+                val now = clock.instant()
+                val current = dailyRecapRepository.get(date) ?: DailyRecap.empty(date, now)
+                dailyRecapRepository.upsert(merge(current, now))
+                dailyRecapRepository.markStepComplete(date, step)
+                show(date)
+            }
             onDone()
         }
+    }
+
+    /** The wizard may have been closed, or reopened on another day, while the step was written. */
+    private suspend fun show(date: LocalDate) {
+        val stored = dailyRecapRepository.get(date)
+        if (_recapDate.value == date) _recap.value = stored
     }
 
     fun clear() {

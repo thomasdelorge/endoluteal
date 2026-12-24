@@ -26,16 +26,27 @@ class MonthlyQuestionnaireViewModel @Inject constructor(
     /** `null` until the question is answered: an untouched question must not count as the best score. */
     val answers: StateFlow<List<Int?>> = _answers.asStateFlow()
 
+    private val _changed = MutableStateFlow(false)
+    val changed: StateFlow<Boolean> = _changed.asStateFlow()
+
     fun openPeriod(period: YearMonth) {
+        // Called again after a rotation: the answers given so far stay.
+        if (_changed.value && _period.value == period) return
         _period.value = period
+        _changed.value = false
         viewModelScope.launch {
             val existing = repository.getForPeriod(period)
             _answers.value = existing?.answers ?: NO_ANSWERS
         }
     }
 
+    fun discard() {
+        _changed.value = false
+    }
+
     fun setAnswer(index: Int, value: Int) {
         _answers.value = _answers.value.toMutableList().also { it[index] = value }
+        _changed.value = true
     }
 
     fun save(onDone: () -> Unit) {
@@ -43,6 +54,7 @@ class MonthlyQuestionnaireViewModel @Inject constructor(
         if (complete.size != InspiredMonthlyQuestionnaire.QUESTION_COUNT) return
         viewModelScope.launch {
             repository.save(_period.value, complete)
+            _changed.value = false
             onDone()
         }
     }

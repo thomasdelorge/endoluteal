@@ -35,7 +35,9 @@ data class MedsRecentIntake(
 data class MedsUi(
     val plans: List<MedsPlanRow> = emptyList(),
     val recentIntakes: List<MedsRecentIntake> = emptyList(),
-    val medications: List<Pair<String, String>> = emptyList()
+    val medications: List<Pair<String, String>> = emptyList(),
+    /** `false` until the first read: an empty catalogue must not flash. */
+    val loaded: Boolean = false
 )
 
 @HiltViewModel
@@ -75,7 +77,8 @@ class MedsViewModel @Inject constructor(
         MedsUi(
             plans = planRows,
             recentIntakes = recentIntakes,
-            medications = catalog.medications.filter { !it.archived }.map { it.id to it.name }
+            medications = catalog.medications.filter { !it.archived }.map { it.id to it.name },
+            loaded = true
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MedsUi())
 

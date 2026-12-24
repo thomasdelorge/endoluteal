@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import fr.luteal.app.R
 import fr.luteal.core.designsystem.component.LabeledScale
 import fr.luteal.core.designsystem.component.SettingsDropdownField
+import fr.luteal.core.designsystem.component.recapQualityLabels
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.recap.RecapDailyImpact
 import fr.luteal.core.model.recap.RecapGeneralPayload
@@ -21,9 +22,7 @@ import fr.luteal.core.model.recap.RecapGeneralPayload
 @Composable
 fun GeneralStep(
     initial: RecapGeneralPayload,
-    onContinue: (RecapGeneralPayload) -> Unit,
-    active: Boolean = true,
-    onBindSave: (() -> Unit) -> Unit = {}
+    onDraft: (payload: RecapGeneralPayload, changed: Boolean) -> Unit
 ) {
     var fatigue by remember(initial) { mutableStateOf(initial.fatigue) }
     var stress by remember(initial) { mutableStateOf(initial.stress) }
@@ -35,41 +34,26 @@ fun GeneralStep(
     var alcohol by remember(initial) { mutableStateOf(initial.alcoholDrinks) }
     var impact by remember(initial) { mutableStateOf(initial.dailyImpact.ifBlank { RecapDailyImpact.NONE.name }) }
 
-    LaunchedEffect(
-        fatigue,
-        stress,
-        sleepQuality,
-        headache,
-        nausea,
-        dizziness,
-        vertigo,
-        alcohol,
-        impact,
-        active
-    ) {
-        if (!active) return@LaunchedEffect
-        onBindSave {
-            onContinue(
-                RecapGeneralPayload(
-                    fatigue = fatigue,
-                    stress = stress,
-                    sleepQuality = sleepQuality,
-                    headache = headache,
-                    nausea = nausea,
-                    dizziness = dizziness,
-                    vertigo = vertigo,
-                    alcoholDrinks = alcohol,
-                    dailyImpact = impact
-                )
-            )
-        }
-    }
+    val payload = RecapGeneralPayload(
+        fatigue = fatigue,
+        stress = stress,
+        sleepQuality = sleepQuality,
+        headache = headache,
+        nausea = nausea,
+        dizziness = dizziness,
+        vertigo = vertigo,
+        alcoholDrinks = alcohol,
+        dailyImpact = impact
+    )
+    // The states above restart from [initial]: right after it changes, the payload is the stored one.
+    val stored = remember(initial) { payload }
+    LaunchedEffect(payload, stored) { onDraft(payload, payload != stored) }
 
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
         Text(stringResource(R.string.recap_step_general), style = MaterialTheme.typography.titleMedium)
         LabeledScale(stringResource(R.string.recap_general_fatigue), fatigue, onValueChange = { fatigue = it })
         LabeledScale(stringResource(R.string.recap_general_stress), stress, onValueChange = { stress = it })
-        LabeledScale(stringResource(R.string.recap_general_sleep), sleepQuality, onValueChange = { sleepQuality = it })
+        LabeledScale(stringResource(R.string.recap_general_sleep), sleepQuality, onValueChange = { sleepQuality = it }, levelLabels = recapQualityLabels())
         LabeledScale(stringResource(R.string.recap_general_headache), headache, onValueChange = { headache = it })
         LabeledScale(stringResource(R.string.recap_general_nausea), nausea, onValueChange = { nausea = it })
         LabeledScale(stringResource(R.string.recap_general_dizziness), dizziness, onValueChange = { dizziness = it })

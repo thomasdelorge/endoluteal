@@ -1,35 +1,29 @@
 package fr.luteal.app.navigation.entry
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
+import fr.luteal.core.designsystem.component.ConfirmDialog
 import fr.luteal.core.designsystem.component.DateTimeField
+import fr.luteal.core.designsystem.component.EntryDeletion
 import fr.luteal.core.designsystem.component.EntryScaffold
-import fr.luteal.core.designsystem.component.LutealSecondaryButton
+import fr.luteal.core.designsystem.component.LutealNotice
 import fr.luteal.core.designsystem.component.LutealTextField
+import fr.luteal.core.designsystem.component.LutealToggleRow
+import fr.luteal.core.designsystem.component.SettingsSearchableDropdownField
 import fr.luteal.core.model.PainMark
 import fr.luteal.core.model.meds.AlertSeverity
 import fr.luteal.core.model.meds.SafetyAlert
@@ -48,230 +42,170 @@ fun MedicationIntakeSheet(
     initialMedicationId: String?,
     existingEventId: String? = null,
     viewModel: MedicationIntakeViewModel,
+    onOpenCatalog: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val zone = remember { ZoneId.systemDefault() }
-    var query by remember { mutableStateOf("") }
-    var menuOpen by remember { mutableStateOf(false) }
-    var medicationId by remember { mutableStateOf(initialMedicationId) }
-    var units by remember { mutableStateOf("1") }
-    var at by remember {
-        mutableStateOf(
-            if (initialDate == LocalDate.now(zone)) LocalDateTime.now(zone)
-            else initialDate.atTime(LocalDateTime.now(zone).toLocalTime())
-        )
-    }
-    var intensity by remember { mutableStateOf<Int?>(null) }
-    var marks by remember { mutableStateOf<List<PainMark>>(emptyList()) }
-    var afterIntensity by remember { mutableStateOf<Int?>(null) }
-    var afterMarks by remember { mutableStateOf<List<PainMark>>(emptyList()) }
+    var loaded by rememberSaveable { mutableStateOf(existingEventId == null) }
+    var medicationId by rememberSaveable { mutableStateOf(initialMedicationId) }
+    var units by rememberSaveable { mutableStateOf("1") }
+    var at by rememberSaveable { mutableStateOf(entryStart(initialDate, zone)) }
+    var intensity by rememberSaveable { mutableStateOf<Int?>(null) }
+    var marks by rememberSaveable { mutableStateOf<List<PainMark>>(emptyList()) }
+    var afterIntensity by rememberSaveable { mutableStateOf<Int?>(null) }
+    var afterMarks by rememberSaveable { mutableStateOf<List<PainMark>>(emptyList()) }
+    var scheduleNextReminder by rememberSaveable { mutableStateOf(true) }
     var report by remember { mutableStateOf<SafetyReport?>(null) }
-    var askDanger by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var scheduleNextReminder by remember { mutableStateOf(true) }
+    var askDanger by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(existingEventId) {
-        val id = existingEventId ?: return@LaunchedEffect
-        val event = viewModel.getEvent(id) ?: return@LaunchedEffect
-        val intake = viewModel.intakeForEvent(id) ?: return@LaunchedEffect
+        if (loaded || existingEventId == null) return@LaunchedEffect
+        val event = viewModel.getEvent(existingEventId) ?: return@LaunchedEffect
+        val intake = viewModel.intakeForEvent(existingEventId) ?: return@LaunchedEffect
+        val after = viewModel.painCheckFor(existingEventId)?.marks.orEmpty()
+        val reminder = viewModel.isNextReminderScheduled(existingEventId)
         at = LocalDateTime.ofInstant(event.startAt, zone)
         medicationId = intake.medicationId
         units = formatUnits(intake.units)
         marks = event.marks.placed()
         intensity = event.marks.maxOfOrNull { it.intensity }
-        val after = viewModel.painCheckFor(id)
-        afterMarks = after?.marks.orEmpty().placed()
-        afterIntensity = after?.marks?.maxOfOrNull { it.intensity }
-        scheduleNextReminder = viewModel.isNextReminderScheduled(id)
+        afterMarks = after.placed()
+        afterIntensity = after.maxOfOrNull { it.intensity }
+        scheduleNextReminder = reminder
+        loaded = true
     }
 
-    LaunchedEffect(existingEventId, medicationId) {
-        if (existingEventId == null && medicationId != null) {
-            val repeat = catalog.medications.find { it.id == medicationId }?.repeatEveryHours
-            scheduleNextReminder = repeat != null && repeat > 0
-        }
-    }
-
-    if (confirmDelete && existingEventId != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.intake_delete_title)) },
-            text = { Text(stringResource(R.string.intake_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        viewModel.deleteIntake(existingEventId)
-                        onDismiss()
-                    }
-                }) { Text(stringResource(R.string.intake_delete_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.intake_cancel))
-                }
-            }
-        )
-    }
-    val selected = catalog.medications.find { it.id == medicationId }
-    val unitCount = parseDecimal(units)
-    val filtering = selected == null || query != selected.name
-    val medicationOptions = catalog.medications.filter { medication ->
-        !medication.archived && (
-            !filtering || query.isBlank() || medication.name.contains(query, ignoreCase = true)
-        )
-    }
-
-    LaunchedEffect(medicationId, catalog.medications) {
-        val name = catalog.medications.find { it.id == medicationId }?.name ?: return@LaunchedEffect
-        if (query.isBlank()) query = name
-    }
-
-    fun persistIntake(dangerAcknowledged: Boolean) {
-        val id = medicationId ?: return
-        val count = unitCount ?: return
-        scope.launch {
-            viewModel.saveIntake(
-                id,
-                count,
-                at.atZone(zone).toInstant(),
-                marksWith(intensity, marks),
-                dangerAcknowledged,
-                existingEventId,
-                scheduleNextReminder
-            )
-            val after = marksWith(afterIntensity, afterMarks)
-            if (existingEventId != null && after.isNotEmpty()) {
-                viewModel.savePainCheck(existingEventId, after)
-            }
-            onDismiss()
-        }
-    }
-
-    LaunchedEffect(medicationId, units, at, catalog.medications.size) {
+    val unitCount = parseDecimal(units)?.takeIf { it > 0.0 }
+    val startAt = at.atZone(zone).toInstant()
+    LaunchedEffect(medicationId, unitCount, startAt, catalog) {
         val id = medicationId
-        val count = unitCount
-        if (id == null || count == null || count <= 0.0) {
-            report = null
+        report = if (id == null || unitCount == null) {
+            null
         } else {
-            report = viewModel.evaluate(id, count, at.atZone(zone).toInstant(), existingEventId)
+            viewModel.evaluate(id, unitCount, startAt, existingEventId)
         }
     }
+
+    suspend fun persist(dangerAcknowledged: Boolean) {
+        viewModel.saveIntake(
+            medicationId = medicationId ?: return,
+            units = unitCount ?: return,
+            at = startAt,
+            marks = marksWith(intensity, marks),
+            dangerAcknowledged = dangerAcknowledged,
+            eventId = existingEventId,
+            scheduleNextReminder = scheduleNextReminder
+        )
+        val after = marksWith(afterIntensity, afterMarks)
+        if (existingEventId != null && after.isNotEmpty()) {
+            viewModel.savePainCheck(existingEventId, after)
+        }
+        onDismiss()
+    }
+
+    val medications = catalog.medications.filter { !it.archived || it.id == medicationId }
+    val medication = medications.find { it.id == medicationId }
 
     EntryScaffold(
-        onBack = onDismiss,
         title = stringResource(R.string.intake_title),
-        confirmEnabled = medicationId != null && unitCount != null && unitCount > 0.0,
+        onBack = onDismiss,
+        fields = listOf(
+            medicationId, units, at, intensity, marks, afterIntensity, afterMarks, scheduleNextReminder
+        ),
+        loaded = loaded,
+        missing = when {
+            medicationId == null -> stringResource(R.string.intake_missing_medication)
+            unitCount == null -> stringResource(R.string.intake_missing_units)
+            else -> null
+        },
+        deletion = existingEventId?.let { id ->
+            EntryDeletion(
+                title = stringResource(R.string.intake_delete_title),
+                body = stringResource(R.string.intake_delete_body),
+                onConfirm = {
+                    viewModel.deleteIntake(id)
+                    onDismiss()
+                }
+            )
+        },
         onConfirm = {
-            val id = medicationId ?: return@EntryScaffold
-            val count = unitCount ?: return@EntryScaffold
-            val alerts = report?.alerts.orEmpty()
-            if (alerts.any { it.severity == AlertSeverity.DANGER }) {
+            // Evaluated again: the displayed report may still be the one of the previous values.
+            val current = viewModel.evaluate(medicationId.orEmpty(), unitCount ?: 0.0, startAt, existingEventId)
+            if (current.alerts.any { it.severity == AlertSeverity.DANGER }) {
                 askDanger = true
             } else {
-                persistIntake(false)
+                persist(dangerAcknowledged = false)
             }
         }
     ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                LutealTextField(
-                    value = query,
-                    onValueChange = {
-                        query = it
-                        menuOpen = true
-                        if (selected?.name != it) medicationId = null
-                    },
-                    label = { Text(stringResource(R.string.intake_search)) },
-                    trailingIcon = {
-                        IconButton(onClick = { menuOpen = !menuOpen }) {
-                            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false }
-                ) {
-                    medicationOptions.forEach { medication ->
-                        DropdownMenuItem(
-                            text = { Text(medication.name) },
-                            onClick = {
-                                medicationId = medication.id
-                                query = medication.name
-                                menuOpen = false
-                            }
-                        )
-                    }
-                }
-            }
-            LutealTextField(
-                value = units,
-                onValueChange = { units = it },
-                label = { Text(stringResource(R.string.intake_units)) },
-                modifier = Modifier.fillMaxWidth()
+        if (medications.isEmpty()) {
+            LutealNotice(
+                text = stringResource(R.string.intake_no_medication),
+                actionText = stringResource(R.string.intake_open_catalog),
+                onAction = onOpenCatalog
             )
-            DateTimeField(value = at, onValueChange = { at = it })
-            report?.alerts.orEmpty().forEach { alert ->
-                Text(alertText(alert))
-            }
-            val repeatHours = selected?.repeatEveryHours
-            if (repeatHours != null && repeatHours > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.intake_schedule_next_reminder))
-                    Switch(
-                        checked = scheduleNextReminder,
-                        onCheckedChange = { scheduleNextReminder = it }
-                    )
-                }
-            }
+        } else {
+            SettingsSearchableDropdownField(
+                label = stringResource(R.string.intake_medication),
+                selectedId = medicationId.orEmpty(),
+                options = medications.map { it.id to it.name },
+                onSelect = { medicationId = it },
+                searchPlaceholder = stringResource(R.string.intake_search)
+            )
+        }
+        LutealTextField(
+            value = units,
+            onValueChange = { units = it },
+            label = { Text(stringResource(R.string.intake_units)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        DateTimeField(value = at, onValueChange = { at = it })
+        report?.alerts.orEmpty().forEach { alert ->
+            LutealNotice(text = alertText(alert), isError = true)
+        }
+        val repeatHours = medication?.repeatEveryHours
+        if (repeatHours != null && repeatHours > 0) {
+            LutealToggleRow(
+                title = stringResource(R.string.intake_schedule_next_reminder),
+                description = stringResource(R.string.intake_schedule_next_reminder_body, repeatHours),
+                checked = scheduleNextReminder,
+                onCheckedChange = { scheduleNextReminder = it }
+            )
+        }
+        PainEntry(
+            title = stringResource(R.string.intake_pain_before),
+            intensity = intensity,
+            onIntensityChange = { intensity = it },
+            placed = marks,
+            onPlacedChange = { marks = it }
+        )
+        if (existingEventId != null) {
             PainEntry(
-                title = stringResource(R.string.intake_pain_before),
-                intensity = intensity,
-                onIntensityChange = { intensity = it },
-                placed = marks,
-                onPlacedChange = { marks = it }
+                title = stringResource(R.string.intake_pain_after),
+                intensity = afterIntensity,
+                onIntensityChange = { afterIntensity = it },
+                placed = afterMarks,
+                onPlacedChange = { afterMarks = it }
             )
-            if (existingEventId != null) {
-                PainEntry(
-                    title = stringResource(R.string.intake_pain_after),
-                    intensity = afterIntensity,
-                    onIntensityChange = { afterIntensity = it },
-                    placed = afterMarks,
-                    onPlacedChange = { afterMarks = it }
-                )
-            }
-            if (existingEventId != null) {
-                LutealSecondaryButton(
-                    text = stringResource(R.string.intake_delete),
-                    onClick = { confirmDelete = true },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        }
     }
 
     if (askDanger) {
-        AlertDialog(
-            onDismissRequest = { askDanger = false },
-            title = { Text(stringResource(R.string.intake_danger_title)) },
-            text = { Text(stringResource(R.string.intake_danger_body)) },
-            confirmButton = {
-                Button(onClick = {
-                    askDanger = false
-                    persistIntake(true)
-                }) { Text(stringResource(R.string.intake_confirm)) }
+        ConfirmDialog(
+            title = stringResource(R.string.intake_danger_title),
+            body = stringResource(R.string.intake_danger_body),
+            confirmText = stringResource(R.string.intake_confirm),
+            onConfirm = {
+                askDanger = false
+                scope.launch { persist(dangerAcknowledged = true) }
             },
-            dismissButton = {
-                TextButton(onClick = { askDanger = false }) { Text(stringResource(R.string.intake_cancel)) }
-            }
+            onDismiss = { askDanger = false }
         )
     }
-
 }
 
 @Composable

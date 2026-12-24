@@ -1,9 +1,10 @@
 package fr.luteal.app.navigation.timeline
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -21,7 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,17 +33,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
+import fr.luteal.app.navigation.ClinicalReportDialog
+import fr.luteal.app.navigation.DataExportState
 import fr.luteal.app.navigation.ScreenHeader
+import fr.luteal.app.navigation.recap.MonthlyScoreHistoryCard
 import fr.luteal.core.common.LocalizedDateFormatter
 import fr.luteal.core.data.report.SynthesisPdfLabels
 import fr.luteal.core.designsystem.component.LutealCard
+import fr.luteal.core.designsystem.component.LutealNotice
 import fr.luteal.core.designsystem.component.LutealPrimaryButton
 import fr.luteal.core.designsystem.component.SettingsMultiSelectDropdown
 import fr.luteal.core.designsystem.theme.LutealSpacing
+import fr.luteal.core.model.ReportFormat
 import fr.luteal.core.model.report.SinceLastVisitSummary
-import fr.luteal.core.model.report.SynthesisPdfSection
 import fr.luteal.core.model.report.TimelineVisit
 import fr.luteal.core.model.report.TimelineVisitKind
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -48,34 +57,41 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TimelineScreen(
-    onOpenEvent: (eventId: String) -> Unit = {},
+    onOpenEvent: (eventId: String) -> Unit,
+    onOpenMonthlyQuestionnaire: (YearMonth) -> Unit,
     viewModel: TimelineViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showExportDialog by remember { mutableStateOf(false) }
-    var pendingSections by remember { mutableStateOf<Set<SynthesisPdfSection>?>(null) }
-    val exportPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        val sections = pendingSections
-        if (uri != null && sections != null) {
-            scope.launch {
-                val synthesis = viewModel.buildSynthesis(sections)
-                writeSynthesisPdf(context, uri, synthesis)
-                pendingSections = null
-            }
-        }
-    }
+    val exportState by viewModel.exportState.collectAsStateWithLifecycle()
+    var showExportMenu by remember { mutableStateOf(false) }
+    var showSynthesisDialog by rememberSaveable { mutableStateOf(false) }
+    var showCycleReportDialog by rememberSaveable { mutableStateOf(false) }
+    val createPdf = rememberLauncherForActivityResult(CreateDocument("application/pdf"), viewModel::export)
+    val createHtml = rememberLauncherForActivityResult(CreateDocument("text/html"), viewModel::export)
     val dateFormat = DateTimeFormatter.ofPattern("dd-MM-yyyy")
     val zone = ZoneId.systemDefault()
 
-    if (showExportDialog) {
+    if (showSynthesisDialog) {
         TimelineExportDialog(
-            onDismiss = { showExportDialog = false },
+            onDismiss = { showSynthesisDialog = false },
             onExport = { sections ->
-                showExportDialog = false
-                pendingSections = sections
-                exportPdf.launch("synthese-endoluteal.pdf")
+                showSynthesisDialog = false
+                viewModel.prepareSynthesis(sections)
+                createPdf.launch("endoluteal_synthese_${LocalDate.now()}.pdf")
+            }
+        )
+    }
+    if (showCycleReportDialog) {
+        ClinicalReportDialog(
+            onDismiss = { showCycleReportDialog = false },
+            onExport = { config ->
+                showCycleReportDialog = false
+                viewModel.prepareCycleReport(config)
+                if (config.format == ReportFormat.HTML) {
+                    createHtml.launch("endoluteal_cycles_${LocalDate.now()}.html")
+                } else {
+                    createPdf.launch("endoluteal_cycles_${LocalDate.now()}.pdf")
+                }
             }
         )
     }
@@ -91,12 +107,58 @@ fun TimelineScreen(
                 title = stringResource(R.string.nav_timeline),
                 subtitle = stringResource(R.string.timeline_subtitle)
             )
-            LutealPrimaryButton(
-                text = stringResource(R.string.timeline_export_pdf),
-                onClick = { showExportDialog = true },
-                modifier = Modifier.fillMaxWidth()
-            )
         }
+        item {
+            Box {
+                LutealPrimaryButton(
+                    text = stringResource(
+                        if (exportState == DataExportState.Loading) {
+                            R.string.timeline_export_running
+                        } else {
+                            R.string.timeline_export_menu
+                        }
+                    ),
+                    onClick = { showExportMenu = true },
+                    enabled = exportState != DataExportState.Loading,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DropdownMenu(expanded = showExportMenu, onDismissRequest = { showExportMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.timeline_export_synthesis)) },
+                        onClick = {
+                            showExportMenu = false
+                            showSynthesisDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.timeline_export_cycles)) },
+                        onClick = {
+                            showExportMenu = false
+                            showCycleReportDialog = true
+                        }
+                    )
+                }
+            }
+        }
+        when (exportState) {
+            DataExportState.Success -> item {
+                LutealNotice(
+                    text = stringResource(R.string.timeline_export_success),
+                    actionText = stringResource(R.string.action_close),
+                    onAction = viewModel::clearExportState
+                )
+            }
+            is DataExportState.Error -> item {
+                LutealNotice(
+                    text = stringResource(R.string.timeline_export_error),
+                    isError = true,
+                    actionText = stringResource(R.string.action_close),
+                    onAction = viewModel::clearExportState
+                )
+            }
+            else -> Unit
+        }
+        item { MonthlyScoreHistoryCard(onOpen = onOpenMonthlyQuestionnaire) }
         item {
             val resources = LocalContext.current.resources
             val allKindsLabel = stringResource(R.string.timeline_filter_all)

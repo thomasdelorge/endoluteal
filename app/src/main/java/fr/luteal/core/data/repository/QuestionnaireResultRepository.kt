@@ -9,6 +9,8 @@ import java.time.YearMonth
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -22,6 +24,7 @@ data class QuestionnaireResult(
 
 interface QuestionnaireResultRepository {
     suspend fun allOnce(): List<QuestionnaireResult>
+    fun observeAll(): Flow<List<QuestionnaireResult>>
     suspend fun getForPeriod(period: YearMonth): QuestionnaireResult?
     suspend fun save(period: YearMonth, answers: List<Int>): QuestionnaireResult
 }
@@ -35,6 +38,9 @@ class QuestionnaireResultRepositoryImpl @Inject constructor(
 
     override suspend fun allOnce(): List<QuestionnaireResult> =
         dao.allOnce().map { it.toModel() }
+
+    override fun observeAll(): Flow<List<QuestionnaireResult>> =
+        dao.observeAll().map { rows -> rows.map { it.toModel() } }
 
     override suspend fun getForPeriod(period: YearMonth): QuestionnaireResult? =
         dao.getForPeriod(period.toString())?.toModel()

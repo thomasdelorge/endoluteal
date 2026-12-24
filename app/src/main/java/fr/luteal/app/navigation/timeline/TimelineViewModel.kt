@@ -1,11 +1,17 @@
 package fr.luteal.app.navigation.timeline
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fr.luteal.app.navigation.DataExportState
+import fr.luteal.core.data.ClinicalReportAggregator
 import fr.luteal.core.data.local.MedicationIntakeRow
+import fr.luteal.core.data.report.HtmlReportBuilder
+import fr.luteal.core.data.report.PdfReportBuilder
+import fr.luteal.core.data.report.SynthesisPdfBuilder
 import fr.luteal.core.data.report.SynthesisPdfLabels
 import fr.luteal.core.data.repository.AppointmentRepository
 import fr.luteal.core.data.repository.DailyRecapRepository
@@ -13,9 +19,11 @@ import fr.luteal.core.data.repository.JournalEventRepository
 import fr.luteal.core.data.repository.MedicationIntakeRepository
 import fr.luteal.core.data.repository.MedicationRepository
 import fr.luteal.core.data.repository.ProfessionalRepository
+import fr.luteal.core.model.ClinicalReportConfig
 import fr.luteal.core.model.JournalEvent
 import fr.luteal.core.model.JournalEventType
 import fr.luteal.core.model.PainType
+import fr.luteal.core.model.ReportFormat
 import fr.luteal.core.model.meds.Medication
 import fr.luteal.core.model.meds.formatUnits
 import fr.luteal.core.model.professional.Appointment
@@ -32,6 +40,7 @@ import fr.luteal.core.model.report.TimelinePainSample
 import fr.luteal.core.model.report.TimelineVisit
 import fr.luteal.core.model.report.TimelineVisitKind
 import fr.luteal.core.model.report.TimelineVisitMapper
+import java.io.OutputStream
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -41,8 +50,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class TimelineFilters(
@@ -70,6 +81,7 @@ class TimelineViewModel @Inject constructor(
     medicationIntakeRepository: MedicationIntakeRepository,
     medicationRepository: MedicationRepository,
     private val dailyRecapRepository: DailyRecapRepository,
+    private val clinicalReportAggregator: ClinicalReportAggregator,
     private val clock: Clock,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -115,7 +127,49 @@ class TimelineViewModel @Inject constructor(
         filters.value = filters.value.copy(sinceLastVisit = enabled, periodDays = if (enabled) null else filters.value.periodDays)
     }
 
-    suspend fun buildSynthesis(sections: Set<SynthesisPdfSection>): ClinicalSynthesis = withContext(Dispatchers.Default) {
+    private val _exportState = MutableStateFlow<DataExportState>(DataExportState.Idle)
+    val exportState: StateFlow<DataExportState> = _exportState.asStateFlow()
+
+    /** Lives with the filters it applies to: neither survives the process while the file picker is open. */
+    private var pendingExport: (suspend (OutputStream) -> Unit)? = null
+
+    fun prepareSynthesis(sections: Set<SynthesisPdfSection>) {
+        pendingExport = { stream -> SynthesisPdfBuilder.write(context, buildSynthesis(sections), stream) }
+    }
+
+    fun prepareCycleReport(config: ClinicalReportConfig) {
+        pendingExport = { stream ->
+            val data = clinicalReportAggregator.aggregate(config)
+            if (config.format == ReportFormat.PDF) {
+                PdfReportBuilder.writePdfToStream(data, stream)
+            } else {
+                HtmlReportBuilder.writeHtmlToStream(data, stream)
+            }
+        }
+    }
+
+    /** [uri] is the file chosen for the prepared export, `null` when the choice was cancelled. */
+    fun export(uri: Uri?) {
+        val write = pendingExport
+        pendingExport = null
+        if (uri == null) return
+        viewModelScope.launch {
+            _exportState.value = DataExportState.Loading
+            _exportState.value = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(write) { "Export request lost" }
+                    val stream = checkNotNull(context.contentResolver.openOutputStream(uri)) { "No output stream" }
+                    stream.use { write(it) }
+                }.fold({ DataExportState.Success }, { DataExportState.Error(it.message ?: "Export failed") })
+            }
+        }
+    }
+
+    fun clearExportState() {
+        _exportState.value = DataExportState.Idle
+    }
+
+    private suspend fun buildSynthesis(sections: Set<SynthesisPdfSection>): ClinicalSynthesis = withContext(Dispatchers.Default) {
         val state = uiState.value
         val data = cachedSource ?: TimelineSource(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
         val now = clock.instant()

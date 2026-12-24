@@ -14,9 +14,9 @@ fun LabeledScale(
     value: Int?,
     onValueChange: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    stepSymbols: List<String> = emptyList()
+    stepSymbols: List<String> = emptyList(),
+    levelLabels: List<String> = recapScaleLabels()
 ) {
-    val levelLabels = recapScaleLabels()
     ObservationScale(
         label = label,
         supportingText = value?.let { levelLabels[it - 1] } ?: "",
@@ -36,4 +36,14 @@ fun recapScaleLabels(): List<String> = listOf(
     stringResource(R.string.recap_scale_3),
     stringResource(R.string.recap_scale_4),
     stringResource(R.string.recap_scale_5)
+)
+
+/** For what is good when high (mood, sleep): an amount (« Beaucoup ») would mean nothing. */
+@Composable
+fun recapQualityLabels(): List<String> = listOf(
+    stringResource(R.string.recap_quality_1),
+    stringResource(R.string.recap_quality_2),
+    stringResource(R.string.recap_quality_3),
+    stringResource(R.string.recap_quality_4),
+    stringResource(R.string.recap_quality_5)
 )

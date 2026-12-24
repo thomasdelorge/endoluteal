@@ -3,56 +3,46 @@ package fr.luteal.app.navigation.entry
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import fr.luteal.core.designsystem.component.LutealTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
 import fr.luteal.core.designsystem.component.DateTimeField
+import fr.luteal.core.designsystem.component.EntryDeletion
 import fr.luteal.core.designsystem.component.EntryScaffold
+import fr.luteal.core.designsystem.component.LutealTextField
 import fr.luteal.core.designsystem.component.SettingsDropdownField
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.professional.ReimbursementStatus
-import fr.luteal.core.model.professional.Specialty
 import fr.luteal.core.model.professional.formatCents
 import fr.luteal.core.model.professional.parseEurosToCents
 import fr.luteal.core.model.professional.remainingChargeCents
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import kotlinx.coroutines.launch
+import java.time.temporal.ChronoUnit
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppointmentSheet(
     initialDate: LocalDate,
@@ -66,41 +56,54 @@ fun AppointmentSheet(
     val aiEnabled by viewModel.openRouterAiEnabled.collectAsStateWithLifecycle()
     val canUseOpenRouter = viewModel.hasOpenRouterKey && aiEnabled
     val zone = remember { ZoneId.systemDefault() }
-    var startAt by remember {
+    var loaded by rememberSaveable { mutableStateOf(existingEventId == null) }
+    var startAt by rememberSaveable {
         mutableStateOf(
-            if (initialDate == LocalDate.now(zone)) LocalDateTime.now(zone)
-            else initialDate.atTime(9, 0)
+            if (initialDate == LocalDate.now(zone)) entryStart(initialDate, zone) else initialDate.atTime(9, 0)
         )
     }
-    var endAt by remember { mutableStateOf(startAt.plusHours(1)) }
-    var selectedProfessionalId by remember { mutableStateOf<String?>(null) }
-    var importedTitle by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var report by remember { mutableStateOf("") }
-    var feeText by remember { mutableStateOf("") }
-    var reimbursementStatus by remember { mutableStateOf(ReimbursementStatus.UNSPECIFIED) }
-    var cpamText by remember { mutableStateOf("") }
-    var mutuelleText by remember { mutableStateOf("") }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var showNewProfessional by remember { mutableStateOf(false) }
-    var mapsUnavailable by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var endAt by rememberSaveable { mutableStateOf(startAt.plusHours(1)) }
+    var selectedProfessionalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var importedTitle by rememberSaveable { mutableStateOf("") }
+    var location by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var report by rememberSaveable { mutableStateOf("") }
+    var feeText by rememberSaveable { mutableStateOf("") }
+    var reimbursementStatus by rememberSaveable { mutableStateOf(ReimbursementStatus.UNSPECIFIED) }
+    var cpamText by rememberSaveable { mutableStateOf("") }
+    var mutuelleText by rememberSaveable { mutableStateOf("") }
+    var mapsUnavailable by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    var persistedEventId by remember { mutableStateOf(existingEventId) }
+    var persistedEventId by rememberSaveable { mutableStateOf(existingEventId) }
 
-    LaunchedEffect(existingEventId) {
-        persistedEventId = existingEventId
-    }
     LaunchedEffect(persistedEventId) {
         viewModel.watchAttachments(persistedEventId)
     }
 
-    suspend fun ensureSavedForAttachments(): String? {
-        val professionalId = selectedProfessionalId ?: return null
+    LaunchedEffect(existingEventId) {
+        if (loaded || existingEventId == null) return@LaunchedEffect
+        val event = viewModel.getEvent(existingEventId) ?: return@LaunchedEffect
+        val appointment = viewModel.getAppointment(existingEventId)
+        startAt = LocalDateTime.ofInstant(event.startAt, zone)
+        endAt = event.endAt?.let { LocalDateTime.ofInstant(it, zone) } ?: startAt.plusHours(1)
+        importedTitle = event.notes
+        if (appointment != null) {
+            selectedProfessionalId = appointment.professionalId.takeIf { it.isNotBlank() }
+            location = appointment.location
+            description = appointment.description
+            report = appointment.report
+            feeText = appointment.feeCents?.let(::formatCents).orEmpty()
+            reimbursementStatus = appointment.reimbursementStatus
+            cpamText = appointment.cpamCents?.let(::formatCents).orEmpty()
+            mutuelleText = appointment.mutuelleCents?.let(::formatCents).orEmpty()
+        }
+        loaded = true
+    }
+
+    suspend fun save(): String? {
         val id = viewModel.save(
             eventId = persistedEventId,
-            professionalId = professionalId,
+            professionalId = selectedProfessionalId ?: return null,
             startAt = startAt.atZone(zone).toInstant(),
             endAt = endAt.atZone(zone).toInstant(),
             zoneId = zone,
@@ -117,121 +120,51 @@ fun AppointmentSheet(
         return id
     }
 
-    LaunchedEffect(existingEventId) {
-        val id = existingEventId ?: return@LaunchedEffect
-        val event = viewModel.getEvent(id)
-        val appointment = viewModel.getAppointment(id)
-        if (event != null) {
-            startAt = LocalDateTime.ofInstant(event.startAt, zone)
-            importedTitle = event.notes
-            if (event.endAt != null) {
-                endAt = LocalDateTime.ofInstant(event.endAt, zone)
-            }
-        }
-        if (appointment != null) {
-            selectedProfessionalId = appointment.professionalId.takeIf { it.isNotBlank() }
-            location = appointment.location
-            description = appointment.description
-            report = appointment.report
-            feeText = appointment.feeCents?.let(::formatCents).orEmpty()
-            reimbursementStatus = appointment.reimbursementStatus
-            cpamText = appointment.cpamCents?.let(::formatCents).orEmpty()
-            mutuelleText = appointment.mutuelleCents?.let(::formatCents).orEmpty()
-        }
-    }
-
-    if (confirmDelete && persistedEventId != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.appointment_delete_title)) },
-            text = { Text(stringResource(R.string.appointment_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        viewModel.delete(persistedEventId!!)
-                        onDismiss()
-                    }
-                }) { Text(stringResource(R.string.appointment_delete_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.intake_cancel))
-                }
-            }
-        )
-    }
-
-    if (showNewProfessional) {
-        NewProfessionalDialog(
-            onDismiss = { showNewProfessional = false },
-            onSave = { name, specialty, custom ->
-                scope.launch {
-                    selectedProfessionalId = viewModel.createProfessional(name, specialty, custom)
-                    showNewProfessional = false
-                }
-            }
-        )
-    }
-
+    val amounts = listOf(feeText, cpamText, mutuelleText)
     EntryScaffold(
+        title = stringResource(R.string.appointment_title),
         onBack = onDismiss,
-        confirmEnabled = selectedProfessionalId != null,
-        onDelete = if (persistedEventId != null) {
-            { confirmDelete = true }
-        } else {
-            null
+        fields = listOf(
+            startAt, endAt, selectedProfessionalId, importedTitle, location, description, report, reimbursementStatus
+        ) + amounts,
+        loaded = loaded,
+        savedKey = persistedEventId,
+        missing = when {
+            selectedProfessionalId == null -> stringResource(R.string.appointment_missing_professional)
+            endAt.isBefore(startAt) -> stringResource(R.string.appointment_end_before_start)
+            amounts.any { it.isNotBlank() && parseEurosToCents(it) == null } ->
+                stringResource(R.string.appointment_invalid_amount)
+            else -> null
+        },
+        deletion = persistedEventId?.let { id ->
+            EntryDeletion(
+                title = stringResource(R.string.appointment_delete_title),
+                body = stringResource(R.string.appointment_delete_body),
+                onConfirm = {
+                    viewModel.delete(id)
+                    onDismiss()
+                }
+            )
         },
         onConfirm = {
-            val professionalId = selectedProfessionalId ?: return@EntryScaffold
-            scope.launch {
-                viewModel.save(
-                    eventId = persistedEventId,
-                    professionalId = professionalId,
-                    startAt = startAt.atZone(zone).toInstant(),
-                    endAt = endAt.atZone(zone).toInstant(),
-                    zoneId = zone,
-                    title = importedTitle,
-                    location = location,
-                    description = description,
-                    report = report,
-                    feeCents = parseEurosToCents(feeText),
-                    reimbursementStatus = reimbursementStatus,
-                    cpamCents = parseEurosToCents(cpamText),
-                    mutuelleCents = parseEurosToCents(mutuelleText)
-                )
-                onDismiss()
-            }
-        },
-        titleContent = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.appointment_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            save()
+            onDismiss()
         }
     ) {
-            // Header — title, professional, location and description can all be
-            // edited locally and override the calendar on the next sync.
-            Text(stringResource(R.string.appointment_section_header), style = MaterialTheme.typography.titleMedium)
+            // Title, professional, location and description can all be edited
+            // locally and override the calendar on the next sync.
             LutealTextField(
                 value = importedTitle,
                 onValueChange = { importedTitle = it },
-                label = { Text(stringResource(R.string.appointment_title)) },
+                label = { Text(stringResource(R.string.appointment_subject)) },
                 modifier = Modifier.fillMaxWidth()
             )
             ProfessionalPickerField(
                 professionals = professionals,
                 selectedId = selectedProfessionalId,
-                onSelected = { selectedProfessionalId = it }
+                onSelected = { selectedProfessionalId = it },
+                onCreate = viewModel::createProfessional
             )
-            TextButton(onClick = { showNewProfessional = true }) {
-                Text(stringResource(R.string.appointment_add_professional))
-            }
             val mapsChooserTitle = stringResource(R.string.appointment_open_maps)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LutealTextField(
@@ -273,7 +206,14 @@ fun AppointmentSheet(
             // Quand — date and time.
             Text(stringResource(R.string.appointment_section_when), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.appointment_start))
-            DateTimeField(value = startAt, onValueChange = { startAt = it })
+            DateTimeField(
+                value = startAt,
+                onValueChange = {
+                    // The visit keeps its length when its start moves.
+                    endAt = endAt.plus(ChronoUnit.MINUTES.between(startAt, it), ChronoUnit.MINUTES)
+                    startAt = it
+                }
+            )
             Text(stringResource(R.string.appointment_end))
             DateTimeField(value = endAt, onValueChange = { endAt = it })
 
@@ -285,6 +225,8 @@ fun AppointmentSheet(
                 value = feeText,
                 onValueChange = { feeText = it },
                 label = { Text(stringResource(R.string.appointment_fee)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             SettingsDropdownField(
@@ -299,12 +241,16 @@ fun AppointmentSheet(
                 value = cpamText,
                 onValueChange = { cpamText = it },
                 label = { Text(stringResource(R.string.appointment_cpam)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             LutealTextField(
                 value = mutuelleText,
                 onValueChange = { mutuelleText = it },
                 label = { Text(stringResource(R.string.appointment_mutuelle)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             val remaining = remainingChargeCents(
@@ -322,7 +268,7 @@ fun AppointmentSheet(
                 eventId = persistedEventId,
                 selectedProfessionalId = selectedProfessionalId,
                 viewModel = viewModel,
-                onEnsureSaved = { ensureSavedForAttachments() }
+                onEnsureSaved = { save() }
             )
 
             AppointmentAiDerivedSections(
@@ -352,54 +298,4 @@ private fun reimbursementLabel(status: ReimbursementStatus): String = when (stat
     ReimbursementStatus.IN_PROGRESS -> stringResource(R.string.appointment_reimbursement_pending)
     ReimbursementStatus.NO -> stringResource(R.string.appointment_reimbursement_no)
     ReimbursementStatus.DONE -> stringResource(R.string.appointment_reimbursement_done)
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun NewProfessionalDialog(
-    onDismiss: () -> Unit,
-    onSave: (String, Specialty, String) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var specialty by remember { mutableStateOf(Specialty.GYNECOLOGIST) }
-    var customSpecialty by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.appointment_new_professional_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
-                LutealTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.professional_name)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
-                    Specialty.entries.forEach { item ->
-                        FilterChip(
-                            selected = specialty == item,
-                            onClick = { specialty = item },
-                            label = { Text(item.label) }
-                        )
-                    }
-                }
-                if (specialty == Specialty.OTHER) {
-                    LutealTextField(
-                        value = customSpecialty,
-                        onValueChange = { customSpecialty = it },
-                        label = { Text(stringResource(R.string.professional_custom_specialty)) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (name.isNotBlank()) onSave(name, specialty, customSpecialty)
-            }) { Text(stringResource(R.string.meds_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.intake_cancel)) }
-        }
-    )
 }

@@ -1,5 +1,6 @@
 package fr.luteal.app.navigation.recap
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -16,13 +17,16 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.luteal.app.R
 import fr.luteal.core.data.repository.QuestionnaireResultRepository
 import fr.luteal.core.designsystem.component.LutealCard
+import fr.luteal.core.designsystem.component.LutealSecondaryButton
+import fr.luteal.core.designsystem.theme.LutealSpacing
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 data class MonthlyScoreRow(
     val periodLabel: String,
@@ -33,19 +37,9 @@ data class MonthlyScoreRow(
 class MonthlyScoreHistoryViewModel @Inject constructor(
     repository: QuestionnaireResultRepository
 ) : ViewModel() {
-    private val _rows = MutableStateFlow<List<MonthlyScoreRow>>(emptyList())
-    val rows: StateFlow<List<MonthlyScoreRow>> = _rows.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            _rows.value = repository.allOnce().map { result ->
-                MonthlyScoreRow(
-                    periodLabel = result.period.format(PERIOD_FORMAT),
-                    score = result.score
-                )
-            }
-        }
-    }
+    val rows: StateFlow<List<MonthlyScoreRow>> = repository.observeAll().map { results ->
+        results.map { MonthlyScoreRow(periodLabel = it.period.format(PERIOD_FORMAT), score = it.score) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private companion object {
         val PERIOD_FORMAT: DateTimeFormatter =
@@ -55,11 +49,12 @@ class MonthlyScoreHistoryViewModel @Inject constructor(
 
 @Composable
 fun MonthlyScoreHistoryCard(
+    onOpen: (YearMonth) -> Unit,
     viewModel: MonthlyScoreHistoryViewModel = hiltViewModel()
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     LutealCard(modifier = Modifier.fillMaxWidth()) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.xs)) {
             Text(
                 text = stringResource(R.string.monthly_score_history_title),
                 style = MaterialTheme.typography.titleMedium
@@ -82,6 +77,11 @@ fun MonthlyScoreHistoryCard(
                     )
                 }
             }
+            LutealSecondaryButton(
+                text = stringResource(R.string.monthly_open_current),
+                onClick = { onOpen(YearMonth.now()) },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

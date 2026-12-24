@@ -1,12 +1,14 @@
 package fr.luteal.app.navigation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,24 +20,22 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import fr.luteal.app.R
+import fr.luteal.core.designsystem.component.ConfirmDialog
+import fr.luteal.core.designsystem.component.LutealRadioRow
+import fr.luteal.core.designsystem.component.LutealToggleRow
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.Cycle
+import fr.luteal.core.model.CycleExclusionReason
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.font.FontWeight
-import fr.luteal.core.designsystem.component.LutealRadioRow
-import fr.luteal.core.designsystem.component.LutealToggleRow
-import fr.luteal.core.model.CycleExclusionReason
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,36 +130,12 @@ fun DeleteCycleConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.cycle_delete_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.cycle_delete_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
-            ) {
-                Text(stringResource(R.string.cycle_delete_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        }
+    ConfirmDialog(
+        title = stringResource(R.string.cycle_delete_title),
+        body = stringResource(R.string.cycle_delete_body),
+        confirmText = stringResource(R.string.cycle_delete_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss
     )
 }
 

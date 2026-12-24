@@ -1,9 +1,9 @@
 package fr.luteal.app.navigation
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -26,9 +26,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,28 +92,33 @@ fun LutealMainScaffold(
     val appointments by agendaViewModel.appointments.collectAsStateWithLifecycle()
     val professionals by agendaViewModel.professionals.collectAsStateWithLifecycle()
     val eventDetailLabels = intakeLabels + careLabels + appointmentLabels
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.HUB) }
     var selectedDestination by rememberSaveable { mutableStateOf(LutealDestination.AGENDA) }
-    var intakeDate by remember { mutableStateOf<LocalDate?>(null) }
-    var intakeMedicationId by remember { mutableStateOf<String?>(null) }
-    var intakeEventId by remember { mutableStateOf<String?>(null) }
-    var symptomDate by remember { mutableStateOf<LocalDate?>(null) }
-    var symptomEventId by remember { mutableStateOf<String?>(null) }
-    var careDate by remember { mutableStateOf<LocalDate?>(null) }
-    var careEventId by remember { mutableStateOf<String?>(null) }
-    var careTensOnly by remember { mutableStateOf(false) }
-    var hospitalDate by remember { mutableStateOf<LocalDate?>(null) }
-    var hospitalEventId by remember { mutableStateOf<String?>(null) }
-    var appointmentDate by remember { mutableStateOf<LocalDate?>(null) }
-    var appointmentEventId by remember { mutableStateOf<String?>(null) }
-    var recapDate by remember { mutableStateOf<LocalDate?>(null) }
-    var recapStartAtFirstPage by remember { mutableStateOf(false) }
-    var monthlyPeriod by remember { mutableStateOf<java.time.YearMonth?>(null) }
-    var appointmentReportEventId by remember { mutableStateOf<String?>(null) }
-    var showBackfillDialog by remember { mutableStateOf(false) }
+    var intakeDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var intakeMedicationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var intakeEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var symptomDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var symptomEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var careDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var careEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var hospitalDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var hospitalEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var appointmentDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var appointmentEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var recapDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var recapStartAtFirstPage by rememberSaveable { mutableStateOf(false) }
+    var monthlyPeriod by rememberSaveable { mutableStateOf<java.time.YearMonth?>(null) }
+    var appointmentReportEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showBackfillDialog by rememberSaveable { mutableStateOf(false) }
+    val tabStates = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val saveError = stringResource(R.string.save_error)
 
+    val openSettings: (SettingsPage) -> Unit = { page ->
+        settingsPage = page
+        selectedDestination = LutealDestination.SETTINGS
+    }
     val openEvent: (JournalEvent) -> Unit = { event ->
         // A pain check has no form of its own: it is edited in the intake or session it follows.
         val target = if (event.type == JournalEventType.PAIN_CHECK) {
@@ -128,7 +135,6 @@ fun LutealMainScaffold(
                 }
                 JournalEventType.CARE_SESSION -> {
                     careEventId = target.id
-                    careTensOnly = false
                     careDate = date
                 }
                 JournalEventType.HOSPITALIZATION -> {
@@ -153,7 +159,7 @@ fun LutealMainScaffold(
         val json = pendingImportJson ?: return@LaunchedEffect
         if (!uiState.preferences.hasCompletedOnboarding) return@LaunchedEffect
 
-        selectedDestination = LutealDestination.SETTINGS
+        openSettings(SettingsPage.DATA)
         settingsViewModel.inspectBackupJson(json)
         onPendingImportConsumed()
     }
@@ -209,49 +215,6 @@ fun LutealMainScaffold(
             }
         )
     } else {
-        val overlayBackState = MainOverlayBackState(
-            appointmentDate = appointmentDate,
-            appointmentReportEventId = appointmentReportEventId,
-            recapDate = recapDate,
-            monthlyPeriod = monthlyPeriod,
-            hospitalDate = hospitalDate,
-            careDate = careDate,
-            symptomDate = symptomDate,
-            intakeDate = intakeDate,
-            showBackfillDialog = showBackfillDialog
-        )
-        val overlayBackTarget = resolveMainOverlayBackTarget(overlayBackState)
-        BackHandler(enabled = overlayBackTarget != null) {
-            when (overlayBackTarget) {
-                MainOverlayBackTarget.APPOINTMENT -> {
-                    appointmentDate = null
-                    appointmentEventId = null
-                }
-                MainOverlayBackTarget.APPOINTMENT_REPORT -> appointmentReportEventId = null
-                MainOverlayBackTarget.RECAP -> recapDate = null
-                MainOverlayBackTarget.MONTHLY_QUESTIONNAIRE -> monthlyPeriod = null
-                MainOverlayBackTarget.HOSPITALIZATION -> {
-                    hospitalDate = null
-                    hospitalEventId = null
-                }
-                MainOverlayBackTarget.CARE_SESSION -> {
-                    careDate = null
-                    careEventId = null
-                    careTensOnly = false
-                }
-                MainOverlayBackTarget.SYMPTOM -> {
-                    symptomDate = null
-                    symptomEventId = null
-                }
-                MainOverlayBackTarget.MEDICATION_INTAKE -> {
-                    intakeDate = null
-                    intakeMedicationId = null
-                    intakeEventId = null
-                }
-                MainOverlayBackTarget.BACKFILL_CYCLE -> showBackfillDialog = false
-                null -> Unit
-            }
-        }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
@@ -291,71 +254,81 @@ fun LutealMainScaffold(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(contentPadding),
+                        .padding(contentPadding)
+                        .consumeWindowInsets(contentPadding),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    Box(modifier = Modifier.fillMaxSize().widthIn(max = 760.dp)) {
-                        when (selectedDestination) {
-                            LutealDestination.AGENDA -> AgendaScreen(
-                                state = uiState,
-                                events = events,
-                                intakeLabels = eventDetailLabels,
-                                dailyRecaps = dailyRecaps,
-                                appointments = appointments,
-                                professionals = professionals,
-                                onOpenRecap = { date, startAtFirstPage ->
-                                    recapDate = date
-                                    recapStartAtFirstPage = startAtFirstPage
-                                },
-                                onRecordMedication = { date ->
-                                    intakeMedicationId = null
-                                    intakeEventId = null
-                                    intakeDate = date
-                                },
-                                onRecordSymptom = { date ->
-                                    symptomEventId = null
-                                    symptomDate = date
-                                },
-                                onRecordCare = { date ->
-                                    careEventId = null
-                                    careTensOnly = true
-                                    careDate = date
-                                },
-                                onRecordHospitalization = { date ->
-                                    hospitalEventId = null
-                                    hospitalDate = date
-                                },
-                                onRecordAppointment = { date ->
-                                    appointmentEventId = null
-                                    appointmentDate = date
-                                },
-                                onOpenEvent = openEvent,
-                                onEditCycle = { cycleId, newStartDate ->
-                                    viewModel.editCycleStartDate(cycleId, newStartDate)
-                                },
-                                onDeleteCycle = { cycleId ->
-                                    viewModel.deleteCycle(cycleId)
-                                },
-                                onBackfillCycle = { showBackfillDialog = true }
-                            )
-                            LutealDestination.TIMELINE -> TimelineScreen(
-                                onOpenEvent = { eventId ->
-                                    events.firstOrNull { it.id == eventId }?.let(openEvent)
-                                }
-                            )
-                            LutealDestination.MEDICATIONS -> MedsScreen(
-                                onLogIntake = {
-                                    intakeEventId = null
-                                    intakeMedicationId = null
-                                    intakeDate = uiState.today
-                                },
-                                onOpenIntake = { eventId, date ->
-                                    intakeMedicationId = null
-                                    intakeEventId = eventId
-                                    intakeDate = date
-                                }
-                            )
-                            LutealDestination.SETTINGS -> SettingsScreen(viewModel = settingsViewModel)
+                    Box(modifier = Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+                        // Each tab keeps its state: a form left open in the settings is found again.
+                        tabStates.SaveableStateProvider(selectedDestination.name) {
+                            when (selectedDestination) {
+                                LutealDestination.AGENDA -> AgendaScreen(
+                                    state = uiState,
+                                    events = events,
+                                    intakeLabels = eventDetailLabels,
+                                    dailyRecaps = dailyRecaps,
+                                    appointments = appointments,
+                                    professionals = professionals,
+                                    onOpenRecap = { date, startAtFirstPage ->
+                                        recapDate = date
+                                        recapStartAtFirstPage = startAtFirstPage
+                                    },
+                                    onRecordMedication = { date ->
+                                        intakeMedicationId = null
+                                        intakeEventId = null
+                                        intakeDate = date
+                                    },
+                                    onRecordSymptom = { date ->
+                                        symptomEventId = null
+                                        symptomDate = date
+                                    },
+                                    onRecordCare = { date ->
+                                        careEventId = null
+                                        careDate = date
+                                    },
+                                    onRecordHospitalization = { date ->
+                                        hospitalEventId = null
+                                        hospitalDate = date
+                                    },
+                                    onRecordAppointment = { date ->
+                                        appointmentEventId = null
+                                        appointmentDate = date
+                                    },
+                                    onOpenEvent = openEvent,
+                                    onEditCycle = { cycleId, newStartDate ->
+                                        viewModel.editCycleStartDate(cycleId, newStartDate)
+                                    },
+                                    onDeleteCycle = { cycleId ->
+                                        viewModel.deleteCycle(cycleId)
+                                    },
+                                    onBackfillCycle = { showBackfillDialog = true }
+                                )
+                                LutealDestination.TIMELINE -> TimelineScreen(
+                                    onOpenEvent = { eventId ->
+                                        events.firstOrNull { it.id == eventId }?.let(openEvent)
+                                    },
+                                    onOpenMonthlyQuestionnaire = { monthlyPeriod = it }
+                                )
+                                LutealDestination.MEDICATIONS -> MedsScreen(
+                                    onLogIntake = {
+                                        intakeEventId = null
+                                        intakeMedicationId = null
+                                        intakeDate = uiState.today
+                                    },
+                                    onOpenIntake = { eventId, date ->
+                                        intakeMedicationId = null
+                                        intakeEventId = eventId
+                                        intakeDate = date
+                                    },
+                                    onOpenCatalog = { openSettings(SettingsPage.MEDICATIONS) },
+                                    onOpenPlans = { openSettings(SettingsPage.PLANS) }
+                                )
+                                LutealDestination.SETTINGS -> SettingsScreen(
+                                    page = settingsPage,
+                                    onPageChange = { settingsPage = it },
+                                    viewModel = settingsViewModel
+                                )
+                            }
                         }
                     }
                 }
@@ -375,95 +348,115 @@ fun LutealMainScaffold(
     }
 
     intakeDate?.let { date ->
-        MedicationIntakeSheet(
-            initialDate = date,
-            initialMedicationId = intakeMedicationId,
-            existingEventId = intakeEventId,
-            viewModel = intakeViewModel,
-            onDismiss = {
-                intakeDate = null
-                intakeMedicationId = null
-                intakeEventId = null
-            }
-        )
+        key(intakeEventId, intakeMedicationId) {
+            MedicationIntakeSheet(
+                initialDate = date,
+                initialMedicationId = intakeMedicationId,
+                existingEventId = intakeEventId,
+                viewModel = intakeViewModel,
+                onOpenCatalog = {
+                    intakeDate = null
+                    intakeMedicationId = null
+                    intakeEventId = null
+                    openSettings(SettingsPage.MEDICATIONS)
+                },
+                onDismiss = {
+                    intakeDate = null
+                    intakeMedicationId = null
+                    intakeEventId = null
+                }
+            )
+        }
     }
 
     symptomDate?.let { date ->
-        SymptomSheet(
-            initialDate = date,
-            existingEventId = symptomEventId,
-            viewModel = symptomViewModel,
-            onDismiss = {
-                symptomDate = null
-                symptomEventId = null
-            }
-        )
+        key(symptomEventId) {
+            SymptomSheet(
+                initialDate = date,
+                existingEventId = symptomEventId,
+                viewModel = symptomViewModel,
+                onDismiss = {
+                    symptomDate = null
+                    symptomEventId = null
+                }
+            )
+        }
     }
 
     careDate?.let { date ->
-        CareSessionSheet(
-            initialDate = date,
-            existingEventId = careEventId,
-            tensOnly = careTensOnly,
-            viewModel = careViewModel,
-            onDismiss = {
-                careDate = null
-                careEventId = null
-                careTensOnly = false
-            }
-        )
+        key(careEventId) {
+            CareSessionSheet(
+                initialDate = date,
+                existingEventId = careEventId,
+                viewModel = careViewModel,
+                onDismiss = {
+                    careDate = null
+                    careEventId = null
+                }
+            )
+        }
     }
 
     hospitalDate?.let { date ->
-        HospitalizationSheet(
-            initialDate = date,
-            existingEventId = hospitalEventId,
-            viewModel = hospitalViewModel,
-            onDismiss = {
-                hospitalDate = null
-                hospitalEventId = null
-            }
-        )
+        key(hospitalEventId) {
+            HospitalizationSheet(
+                initialDate = date,
+                existingEventId = hospitalEventId,
+                viewModel = hospitalViewModel,
+                onDismiss = {
+                    hospitalDate = null
+                    hospitalEventId = null
+                }
+            )
+        }
     }
 
     recapDate?.let { date ->
-        RecapWizardSheet(
-            date = date,
-            viewModel = recapViewModel,
-            startAtFirstPage = recapStartAtFirstPage,
-            onDismiss = {
-                recapDate = null
-                recapStartAtFirstPage = false
-            }
-        )
+        key(date) {
+            RecapWizardSheet(
+                date = date,
+                viewModel = recapViewModel,
+                startAtFirstPage = recapStartAtFirstPage,
+                onDismiss = {
+                    recapDate = null
+                    recapStartAtFirstPage = false
+                }
+            )
+        }
     }
 
     monthlyPeriod?.let { period ->
-        MonthlyQuestionnaireSheet(
-            period = period,
-            viewModel = monthlyQuestionnaireViewModel,
-            onDismiss = { monthlyPeriod = null }
-        )
+        key(period) {
+            MonthlyQuestionnaireSheet(
+                period = period,
+                viewModel = monthlyQuestionnaireViewModel,
+                onDismiss = { monthlyPeriod = null }
+            )
+        }
     }
 
     appointmentReportEventId?.let { eventId ->
-        AppointmentReportSheet(
-            eventId = eventId,
-            viewModel = appointmentViewModel,
-            onDismiss = { appointmentReportEventId = null }
-        )
+        key(eventId) {
+            AppointmentReportSheet(
+                eventId = eventId,
+                viewModel = appointmentViewModel,
+                onDismiss = { appointmentReportEventId = null }
+            )
+        }
     }
 
     appointmentDate?.let { date ->
-        AppointmentSheet(
-            initialDate = date,
-            existingEventId = appointmentEventId,
-            viewModel = appointmentViewModel,
-            onDismiss = {
-                appointmentDate = null
-                appointmentEventId = null
-            }
-        )
+        key(appointmentEventId) {
+            AppointmentSheet(
+                initialDate = date,
+                existingEventId = appointmentEventId,
+                viewModel = appointmentViewModel,
+                onDismiss = {
+                    appointmentDate = null
+                    appointmentEventId = null
+                }
+            )
+        }
     }
 }
 

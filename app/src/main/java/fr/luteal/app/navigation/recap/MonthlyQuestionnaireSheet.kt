@@ -1,5 +1,6 @@
 package fr.luteal.app.navigation.recap
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,18 +16,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.R
+import fr.luteal.core.common.LocalizedDateFormatter
+import fr.luteal.core.designsystem.component.DiscardDialog
 import fr.luteal.core.designsystem.component.FullScreenEntry
 import fr.luteal.core.designsystem.component.LutealPrimaryButton
-import fr.luteal.core.designsystem.component.ScreenBack
+import fr.luteal.core.designsystem.component.ScreenTopBar
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.recap.InspiredMonthlyQuestionnaire
 import java.time.YearMonth
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -41,6 +49,20 @@ fun MonthlyQuestionnaireSheet(
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { InspiredMonthlyQuestionnaire.QUESTION_COUNT })
 
+    val changed by viewModel.changed.collectAsStateWithLifecycle()
+    var askDiscard by rememberSaveable { mutableStateOf(false) }
+    val leave = { if (changed) askDiscard = true else onDismiss() }
+    BackHandler(onBack = leave)
+    if (askDiscard) {
+        DiscardDialog(
+            onDiscard = {
+                viewModel.discard()
+                onDismiss()
+            },
+            onKeep = { askDiscard = false }
+        )
+    }
+
     FullScreenEntry {
         Column(
             modifier = Modifier
@@ -48,10 +70,10 @@ fun MonthlyQuestionnaireSheet(
                 .padding(LutealSpacing.md),
             verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
         ) {
-            ScreenBack(onClick = onDismiss)
+            ScreenTopBar(title = stringResource(R.string.monthly_questionnaire_title), onBack = leave)
             Text(
-                text = stringResource(R.string.monthly_questionnaire_title),
-                style = MaterialTheme.typography.titleLarge
+                text = LocalizedDateFormatter.formatMonthYear(period.atDay(1), Locale.FRENCH),
+                style = MaterialTheme.typography.titleMedium
             )
             Text(
                 text = stringResource(R.string.monthly_questionnaire_subtitle),
@@ -60,6 +82,7 @@ fun MonthlyQuestionnaireSheet(
             )
             HorizontalPager(
                 state = pagerState,
+                verticalAlignment = Alignment.Top,
                 modifier = Modifier.weight(1f)
             ) { page ->
                 Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {

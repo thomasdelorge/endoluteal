@@ -46,7 +46,7 @@ sealed interface EventPayload {
         val name: String = "",
         val date: String = "",
         val result: String = ""
-    )
+    ) : java.io.Serializable
 
     @Serializable
     data class HospitalAdministeredMedication(
@@ -54,7 +54,7 @@ sealed interface EventPayload {
         val freeText: String = "",
         val administeredAt: String = "",
         val painAfter: Int? = null
-    )
+    ) : java.io.Serializable
 
     @Serializable
     @SerialName("APPOINTMENT")

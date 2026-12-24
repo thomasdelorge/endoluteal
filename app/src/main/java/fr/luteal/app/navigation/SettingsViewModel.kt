@@ -1,56 +1,51 @@
 package fr.luteal.app.navigation
 
+import android.content.Context
+import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.luteal.app.BuildConfig
+import fr.luteal.app.R
+import fr.luteal.app.notification.NotificationScheduler
+import fr.luteal.core.data.DataExportManager
+import fr.luteal.core.data.DataImportManager
+import fr.luteal.core.data.LocalDataPurgeManager
+import fr.luteal.core.data.backup.MissingBackupPassphrase
+import fr.luteal.core.data.datastore.UserPreferencesDataStore
+import fr.luteal.core.data.openrouter.OpenRouterApiKeyStore
 import fr.luteal.core.data.repository.UserRepository
+import fr.luteal.core.data.security.AppLockManager
+import fr.luteal.core.data.security.PinCryptoManager
 import fr.luteal.core.data.seed.TestDataSeeder
 import fr.luteal.core.model.AgeBand
+import fr.luteal.core.model.AutoLockTimeout
+import fr.luteal.core.model.DataImportError
+import fr.luteal.core.model.ImportStrategy
+import fr.luteal.core.model.ImportSummary
+import fr.luteal.core.model.LutealBackupPayload
+import fr.luteal.core.model.LutealBackupPreview
+import fr.luteal.core.model.NotificationVisibility
 import fr.luteal.core.model.TrackingContext
+import fr.luteal.core.openrouter.OpenRouterDefaults
+import fr.luteal.core.openrouter.OpenRouterModelInfo
+import fr.luteal.core.openrouter.OpenRouterModelsRepository
+import fr.luteal.core.openrouter.SttModelCapabilities
+import java.io.ByteArrayInputStream
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-import android.content.Context
-import android.net.Uri
-import fr.luteal.core.data.DataExportManager
-import fr.luteal.core.data.backup.MissingBackupPassphrase
-import fr.luteal.core.data.LocalDataPurgeManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-import androidx.annotation.StringRes
-import fr.luteal.app.BuildConfig
-import fr.luteal.app.R
-import fr.luteal.core.data.datastore.UserPreferencesDataStore
-import fr.luteal.core.data.openrouter.OpenRouterApiKeyStore
-import fr.luteal.core.openrouter.OpenRouterDefaults
-import fr.luteal.core.openrouter.OpenRouterModelInfo
-import fr.luteal.core.openrouter.OpenRouterModelsRepository
-import fr.luteal.core.openrouter.SttModelCapabilities
-import fr.luteal.core.data.security.AppLockManager
-import fr.luteal.core.data.security.PinCryptoManager
-import fr.luteal.core.model.AutoLockTimeout
-import fr.luteal.core.data.DataImportManager
-import fr.luteal.core.model.DataImportError
-import fr.luteal.core.data.ClinicalReportAggregator
-import fr.luteal.core.data.report.HtmlReportBuilder
-import fr.luteal.core.data.report.PdfReportBuilder
-import fr.luteal.core.model.ClinicalReportConfig
-import fr.luteal.core.model.ReportFormat
-import fr.luteal.app.notification.NotificationScheduler
-import fr.luteal.core.model.NotificationVisibility
-import fr.luteal.core.model.ImportStrategy
-import fr.luteal.core.model.ImportSummary
-import fr.luteal.core.model.LutealBackupPayload
-import fr.luteal.core.model.LutealBackupPreview
-import java.io.ByteArrayInputStream
+
 
 /** Settings tab view model: local prefs, backup/restore, PIN lock, notifications. */
 @HiltViewModel
@@ -63,7 +58,6 @@ class SettingsViewModel @Inject constructor(
     private val userPreferencesDataStore: UserPreferencesDataStore,
     private val pinCryptoManager: PinCryptoManager,
     private val appLockManager: AppLockManager,
-    private val clinicalReportAggregator: ClinicalReportAggregator,
     private val notificationScheduler: NotificationScheduler,
     private val openRouterApiKeyStore: OpenRouterApiKeyStore,
     private val openRouterModelsRepository: OpenRouterModelsRepository
@@ -74,14 +68,13 @@ class SettingsViewModel @Inject constructor(
     private val wipeState = MutableStateFlow<DataWipeState>(DataWipeState.Idle)
     private val importState = MutableStateFlow<DataImportState>(DataImportState.Idle)
 
-    private val reportExportState = MutableStateFlow<DataExportState>(DataExportState.Idle)
     private val openRouterKeyPresent = MutableStateFlow(openRouterApiKeyStore.hasApiKey())
     private val openRouterModelsState = MutableStateFlow(OpenRouterModelsUiState())
     val openRouterModels: StateFlow<OpenRouterModelsUiState> = openRouterModelsState
 
     private val fileOps: Flow<FileOps> =
-        combine(exportState, wipeState, importState, reportExportState) { export, wipe, importOp, report ->
-            FileOps(export, wipe, importOp, report)
+        combine(exportState, wipeState, importState) { export, wipe, importOp ->
+            FileOps(export, wipe, importOp)
         }
 
     val uiState: StateFlow<SettingsSyncUiState> = combine(
@@ -95,7 +88,6 @@ class SettingsViewModel @Inject constructor(
             exportState = files.export,
             wipeState = files.wipe,
             importState = files.importOp,
-            reportExportState = files.report,
             declaredContexts = preferences.declaredContexts,
             ageBand = AgeBand.fromId(preferences.ageBand),
             isAppLockEnabled = preferences.isAppLockEnabled,
@@ -115,6 +107,7 @@ class SettingsViewModel @Inject constructor(
             notificationCustomTitle = preferences.notificationCustomTitle,
             notificationCustomBody = preferences.notificationCustomBody,
             temperatureUnit = preferences.temperatureUnit,
+            painFollowupDelayMinutes = preferences.painFollowupDelayMinutes,
             themeMode = preferences.themeMode,
             colorPalette = preferences.colorPalette,
             hideDyspareuniaInRecap = preferences.hideDyspareuniaInRecap,
@@ -219,6 +212,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             userRepository.setAgeBand(band?.id)
         }
+    }
+
+    fun setPainFollowupDelayMinutes(minutes: Int) {
+        viewModelScope.launch { userPreferencesDataStore.setPainFollowupDelayMinutes(minutes) }
     }
 
     fun setTemperatureUnit(unit: String) {
@@ -476,33 +473,6 @@ class SettingsViewModel @Inject constructor(
         return true
     }
 
-
-    fun exportClinicalReport(context: Context, uri: Uri, config: ClinicalReportConfig) {
-        viewModelScope.launch {
-            reportExportState.value = DataExportState.Loading
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val data = clinicalReportAggregator.aggregate(config)
-                    context.contentResolver.openOutputStream(uri)?.use { stream ->
-                        if (config.format == ReportFormat.PDF) {
-                            PdfReportBuilder.writePdfToStream(data, stream)
-                        } else {
-                            HtmlReportBuilder.writeHtmlToStream(data, stream)
-                        }
-                    } ?: throw IllegalStateException("Cannot open output stream for URI")
-                }
-            }.onSuccess {
-                reportExportState.value = DataExportState.Success
-            }.onFailure { err ->
-                reportExportState.value = DataExportState.Error(err.message ?: "Export failed")
-            }
-        }
-    }
-
-    fun clearReportExportState() {
-        reportExportState.value = DataExportState.Idle
-    }
-
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesDataStore.setNotificationsEnabled(enabled)
@@ -611,7 +581,6 @@ data class SettingsSyncUiState(
     val exportState: DataExportState = DataExportState.Idle,
     val wipeState: DataWipeState = DataWipeState.Idle,
     val importState: DataImportState = DataImportState.Idle,
-    val reportExportState: DataExportState = DataExportState.Idle,
     /** Contexts the user has declared, editable after onboarding. */
     val declaredContexts: Set<TrackingContext> = emptySet(),
     /** Null means no band declared, which is a valid state. */
@@ -633,6 +602,7 @@ data class SettingsSyncUiState(
     val notificationCustomTitle: String = "",
     val notificationCustomBody: String = "",
     val temperatureUnit: String = "CELSIUS",
+    val painFollowupDelayMinutes: Int = 45,
     val themeMode: String = "SYSTEM",
     val colorPalette: String = "EVERGREEN",
     val hideDyspareuniaInRecap: Boolean = false,
@@ -649,8 +619,7 @@ data class SettingsSyncUiState(
 private data class FileOps(
     val export: DataExportState,
     val wipe: DataWipeState,
-    val importOp: DataImportState,
-    val report: DataExportState
+    val importOp: DataImportState
 )
 
 sealed interface TestDataActionState {

@@ -17,8 +17,8 @@ import fr.luteal.core.designsystem.component.SettingsDropdownField
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.BleedingIntensity
 import fr.luteal.core.model.CervicalMucusTexture
-import fr.luteal.core.model.CyclePhase
 import fr.luteal.core.model.CurrentCyclePhase
+import fr.luteal.core.model.CyclePhase
 import fr.luteal.core.model.recap.RecapCyclePayload
 
 internal const val RECAP_BLEEDING_NONE = "NONE"
@@ -47,9 +47,7 @@ internal fun applyMucusDropdown(id: String): Pair<Boolean, String> =
 fun CycleStep(
     ui: RecapCycleUiState?,
     initial: RecapCyclePayload,
-    onContinue: (RecapCyclePayload) -> Unit,
-    active: Boolean = true,
-    onBindSave: (() -> Unit) -> Unit = {}
+    onDraft: (payload: RecapCyclePayload, changed: Boolean) -> Unit
 ) {
     var phaseChoice by remember(initial) {
         mutableStateOf(phaseDropdownId(initial.acceptEstimatedPhase, initial.phaseOverride))
@@ -61,17 +59,13 @@ fun CycleStep(
         mutableStateOf(mucusDropdownId(initial.hasCervicalMucus, initial.mucusTexture))
     }
 
-    LaunchedEffect(phaseChoice, bleedingChoice, mucusChoice, active) {
-        if (!active) return@LaunchedEffect
-        val (acceptEstimate, phaseOverride) = applyPhaseDropdown(phaseChoice)
-        val (hasBleeding, bleeding) = applyBleedingDropdown(bleedingChoice)
-        val (hasMucus, mucus) = applyMucusDropdown(mucusChoice)
-        onBindSave {
-            onContinue(
-                buildRecapCyclePayload(phaseOverride, acceptEstimate, hasBleeding, bleeding, hasMucus, mucus)
-            )
-        }
-    }
+    val (acceptEstimate, phaseOverride) = applyPhaseDropdown(phaseChoice)
+    val (hasBleeding, bleeding) = applyBleedingDropdown(bleedingChoice)
+    val (hasMucus, mucus) = applyMucusDropdown(mucusChoice)
+    val payload = buildRecapCyclePayload(phaseOverride, acceptEstimate, hasBleeding, bleeding, hasMucus, mucus)
+    // The states above restart from [initial]: right after it changes, the payload is the stored one.
+    val stored = remember(initial) { payload }
+    LaunchedEffect(payload, stored) { onDraft(payload, payload != stored) }
 
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
         Text(stringResource(R.string.recap_step_cycle), style = MaterialTheme.typography.titleMedium)

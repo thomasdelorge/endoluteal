@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -19,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luteal.app.BuildConfig
 import fr.luteal.app.R
 import fr.luteal.app.debug.AppointmentDemoAudio
+import fr.luteal.core.designsystem.component.LutealSecondaryButton
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.professional.AppointmentAttachmentRole
 import kotlinx.coroutines.launch
@@ -60,12 +60,18 @@ fun AppointmentAttachmentsSection(
             style = MaterialTheme.typography.titleMedium
         )
         val canAttach = eventId != null || selectedProfessionalId != null
-        Button(
+        LutealSecondaryButton(
+            text = stringResource(R.string.appointment_attachment_add),
             onClick = { picker.launch(arrayOf("*/*")) },
             enabled = canAttach,
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.appointment_attachment_add))
+        )
+        if (eventId == null && canAttach) {
+            Text(
+                stringResource(R.string.appointment_attachment_saves_first),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         if (BuildConfig.DEBUG) {
             OutlinedButton(

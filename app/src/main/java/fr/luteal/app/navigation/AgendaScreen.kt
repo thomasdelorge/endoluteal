@@ -1,7 +1,6 @@
 package fr.luteal.app.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,15 +14,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -58,8 +58,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -76,8 +76,6 @@ import fr.luteal.core.designsystem.component.StatusTone
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.BiomarkerObservation
 import fr.luteal.core.model.BleedingIntensity
-import fr.luteal.core.model.CervicalMucusSensation
-import fr.luteal.core.model.CervicalMucusTexture
 import fr.luteal.core.model.Cycle
 import fr.luteal.core.model.CycleEstimateResult
 import fr.luteal.core.model.CyclePhase
@@ -125,11 +123,6 @@ fun AgendaScreen(
     var showMonthPicker by remember { mutableStateOf(false) }
     var fabExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val hideFab = hideAgendaFab(
-        canScrollBackward = listState.canScrollBackward,
-        canScrollForward = listState.canScrollForward,
-        fabExpanded = fabExpanded
-    )
     BackHandler(enabled = fabExpanded) { fabExpanded = false }
     val coroutineScope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0]
@@ -203,9 +196,12 @@ fun AgendaScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(if (fabExpanded) Modifier.blur(8.dp) else Modifier),
+        // Bottom: the last row stays reachable under the button.
         contentPadding = PaddingValues(
-            horizontal = LutealSpacing.md,
-            vertical = LutealSpacing.lg
+            start = LutealSpacing.md,
+            end = LutealSpacing.md,
+            top = LutealSpacing.md,
+            bottom = 96.dp
         ),
         verticalArrangement = Arrangement.spacedBy(LutealSpacing.md)
     ) {
@@ -334,12 +330,6 @@ fun AgendaScreen(
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
             )
         }
-        AnimatedVisibility(
-            visible = !hideFab,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(LutealSpacing.md)
-        ) {
         AgendaSpeedDial(
             expanded = fabExpanded,
             actions = listOf(
@@ -368,9 +358,11 @@ fun AgendaScreen(
                     onRecordAppointment(selectedDate)
                 }
             ),
-            onToggle = { fabExpanded = !fabExpanded }
+            onToggle = { fabExpanded = !fabExpanded },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(LutealSpacing.md)
         )
-        }
     }
 
     cycleToEdit?.let { cycle ->
@@ -468,12 +460,13 @@ private fun DayEventTiles(
                 all.forEach { event ->
                     val intakeLabel = intakeLabels[event.id]
                     val pain = event.marks.maxOfOrNull { it.intensity }
+                    val painLabel = if (pain != null) stringResource(R.string.day_tile_pain, pain) else null
                     val typeLabel = stringResource(event.type.labelRes())
                     TypeSubItem(
                         headline = buildList {
                             add(typeLabel)
                             if (!intakeLabel.isNullOrBlank()) add(intakeLabel)
-                            if (pain != null) add(pain.toString())
+                            if (painLabel != null) add(painLabel)
                         }.joinToString(" · "),
                         onClick = { onOpenEvent(event) }
                     )
@@ -503,19 +496,14 @@ private fun TypeSubItem(headline: String, onClick: () -> Unit) {
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = headline }
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .wrapContentHeight(Alignment.CenterVertically)
     )
 }
 
 private fun JournalEvent.zone(): java.time.ZoneId =
     runCatching { java.time.ZoneId.of(zoneId) }.getOrDefault(java.time.ZoneId.systemDefault())
-
-internal fun hideAgendaFab(
-    canScrollBackward: Boolean,
-    canScrollForward: Boolean,
-    fabExpanded: Boolean
-): Boolean = !fabExpanded && canScrollBackward && !canScrollForward
 
 private data class SpeedDialAction(
     val tag: String,
@@ -687,7 +675,7 @@ fun MonthYearPickerDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Remove,
-                            contentDescription = stringResource(R.string.calendar_previous_month)
+                            contentDescription = stringResource(R.string.calendar_previous_year)
                         )
                     }
                     Text(
@@ -701,7 +689,7 @@ fun MonthYearPickerDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.calendar_next_month)
+                            contentDescription = stringResource(R.string.calendar_next_year)
                         )
                     }
                 }
@@ -723,7 +711,7 @@ fun MonthYearPickerDialog(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .clip(MaterialTheme.shapes.small)
                                         .clickable { selectedMonthVal = month },
                                     shape = MaterialTheme.shapes.small,
@@ -791,9 +779,7 @@ private fun SelectedDayInspectionCard(
 
     LutealCard(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LutealSpacing.md),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
         ) {
             Row(
@@ -977,54 +963,6 @@ private fun BleedingMark(intensity: BleedingIntensity?) {
     }
 }
 
-/** A one-to-five level as filled segments, with the label kept visible. */
-@Composable
-private fun MiniLevel(label: String, level: Int) {
-    val scheme = MaterialTheme.colorScheme
-    val description = stringResource(R.string.level_a11y, label, level)
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(LutealSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.semantics { contentDescription = description }
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            (1..5).forEach { step ->
-                Box(
-                    modifier = Modifier
-                        .size(width = 7.dp, height = 7.dp)
-                        .background(
-                            if (step <= level) scheme.primary else scheme.outlineVariant,
-                            RoundedCornerShape(2.dp)
-                        )
-                )
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun journalEntryTrailingSummary(entry: DailyEntry): String {
-    val parts = buildList {
-        if (entry.symptomIds.isNotEmpty()) {
-            add(
-                pluralStringResource(
-                    R.plurals.journal_summary_other_count,
-                    entry.symptomIds.size,
-                    entry.symptomIds.size
-                )
-            )
-        }
-        if (entry.notes.isNotBlank()) add(stringResource(R.string.journal_summary_private_note))
-    }
-    return parts.joinToString(separator = " · ")
-}
-
 @Composable
 private fun bleedingLabel(intensity: BleedingIntensity): String = stringResource(
     when (intensity) {
@@ -1036,29 +974,6 @@ private fun bleedingLabel(intensity: BleedingIntensity): String = stringResource
     }
 )
 
-
-@Composable
-private fun symptomDisplayName(id: String): String = when (id) {
-    "cramps" -> stringResource(R.string.symptom_cramps)
-    "headache" -> stringResource(R.string.symptom_headache)
-    "abdominal_pain" -> stringResource(R.string.symptom_abdominal_pain)
-    "backache" -> stringResource(R.string.symptom_backache)
-    "muscle_aches" -> stringResource(R.string.symptom_muscle_aches)
-    "fatigue" -> stringResource(R.string.symptom_fatigue)
-    "sleep_issue" -> stringResource(R.string.symptom_sleep_issue)
-    "bloating" -> stringResource(R.string.symptom_bloating)
-    "nausea" -> stringResource(R.string.symptom_nausea)
-    "digestive_changes" -> stringResource(R.string.symptom_digestive_changes)
-    "breast_tenderness" -> stringResource(R.string.symptom_breast_tenderness)
-    "mood_changes" -> stringResource(R.string.symptom_mood_changes)
-    "anxiety" -> stringResource(R.string.symptom_anxiety)
-    "acne" -> stringResource(R.string.symptom_acne)
-    "pelvic_pain_outside_period" -> stringResource(R.string.symptom_pelvic_pain_outside_period)
-    "dizziness" -> stringResource(R.string.symptom_dizziness)
-    "vertigo" -> stringResource(R.string.symptom_vertigo)
-    else -> id
-}
-
 @Composable
 private fun journalPhaseLabel(phase: CyclePhase): String = stringResource(
     when (phase) {
@@ -1066,25 +981,5 @@ private fun journalPhaseLabel(phase: CyclePhase): String = stringResource(
         CyclePhase.FOLLICULAR -> R.string.phase_follicular
         CyclePhase.OVULATORY -> R.string.phase_ovulatory
         CyclePhase.LUTEAL -> R.string.phase_luteal
-    }
-)
-
-@Composable
-private fun sensationLabel(sensation: CervicalMucusSensation): String = stringResource(
-    when (sensation) {
-        CervicalMucusSensation.DRY -> R.string.sensation_dry
-        CervicalMucusSensation.DAMP -> R.string.sensation_damp
-        CervicalMucusSensation.WET -> R.string.sensation_wet
-        CervicalMucusSensation.SLIPPERY -> R.string.sensation_slippery
-    }
-)
-
-@Composable
-private fun textureLabel(texture: CervicalMucusTexture): String = stringResource(
-    when (texture) {
-        CervicalMucusTexture.STICKY -> R.string.texture_sticky
-        CervicalMucusTexture.CREAMY -> R.string.texture_creamy
-        CervicalMucusTexture.EGG_WHITE -> R.string.texture_egg_white
-        CervicalMucusTexture.WATERY -> R.string.texture_watery
     }
 )

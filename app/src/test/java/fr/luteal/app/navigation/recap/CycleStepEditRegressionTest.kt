@@ -1,9 +1,17 @@
 package fr.luteal.app.navigation.recap
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.core.app.ApplicationProvider
+import fr.luteal.app.R
 import fr.luteal.app.navigation.recap.steps.CycleStep
 import fr.luteal.core.model.recap.RecapCyclePayload
 import org.junit.Assert.assertEquals
@@ -23,26 +31,45 @@ class CycleStepEditRegressionTest {
         var initial by mutableStateOf(
             RecapCyclePayload(hasBleeding = true, bleedingIntensity = "HEAVY")
         )
-        var saved: RecapCyclePayload? = null
-        var triggerSave: () -> Unit = {}
+        var draft: RecapCyclePayload? = null
+        var changed = false
         composeRule.setContent {
-            CycleStep(
-                ui = null,
-                initial = initial,
-                active = true,
-                onBindSave = { triggerSave = it },
-                onContinue = { saved = it }
-            )
+            CycleStep(ui = null, initial = initial) { payload, isChanged ->
+                draft = payload
+                changed = isChanged
+            }
         }
-        composeRule.runOnIdle { triggerSave() }
-        assertEquals(true, saved?.hasBleeding)
-        assertEquals("HEAVY", saved?.bleedingIntensity)
-        assertEquals(true, saved?.acceptEstimatedPhase)
-        assertEquals("", saved?.phaseOverride)
+        composeRule.waitForIdle()
+        assertEquals(true, draft?.hasBleeding)
+        assertEquals("HEAVY", draft?.bleedingIntensity)
+        assertEquals(true, draft?.acceptEstimatedPhase)
+        assertEquals("", draft?.phaseOverride)
 
         initial = RecapCyclePayload(hasBleeding = false)
-        composeRule.runOnIdle { triggerSave() }
-        assertEquals(false, saved?.hasBleeding)
-        assertEquals("", saved?.bleedingIntensity)
+        composeRule.waitForIdle()
+        assertEquals(false, draft?.hasBleeding)
+        assertEquals("", draft?.bleedingIntensity)
+        assertEquals(false, changed)
+    }
+
+    @Test
+    fun onlyATouchedStepIsReportedAsChanged() {
+        var draft: RecapCyclePayload? = null
+        var changed = false
+        composeRule.setContent {
+            CycleStep(ui = null, initial = RecapCyclePayload()) { payload, isChanged ->
+                draft = payload
+                changed = isChanged
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(false, changed)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.onAllNodesWithText(context.getString(R.string.recap_bleeding_none))[0].performClick()
+        composeRule.onNodeWithText(context.getString(R.string.recap_bleeding_yes_heavy)).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(true, changed)
+        assertEquals("HEAVY", draft?.bleedingIntensity)
     }
 }

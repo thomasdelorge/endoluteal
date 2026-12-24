@@ -2,10 +2,10 @@ package fr.luteal.app.navigation.recap.steps
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,26 +39,20 @@ import fr.luteal.core.model.recap.RecapBowelPayload
 @Composable
 fun BowelStep(
     initial: RecapBowelPayload,
-    onContinue: (RecapBowelPayload) -> Unit,
-    active: Boolean = true,
-    onBindSave: (() -> Unit) -> Unit = {}
+    onDraft: (payload: RecapBowelPayload, changed: Boolean) -> Unit
 ) {
     var constipation by remember(initial) { mutableStateOf(initial.constipation) }
     var bristol by remember(initial) { mutableStateOf(initial.bristolType) }
     var bloating by remember(initial) { mutableStateOf(initial.bloating) }
 
-    LaunchedEffect(constipation, bristol, bloating, active) {
-        if (!active) return@LaunchedEffect
-        onBindSave {
-            onContinue(
-                RecapBowelPayload(
-                    constipation = constipation,
-                    bristolType = bristol,
-                    bloating = bloating
-                )
-            )
-        }
-    }
+    val payload = RecapBowelPayload(
+        constipation = constipation,
+        bristolType = bristol,
+        bloating = bloating
+    )
+    // The states above restart from [initial]: right after it changes, the payload is the stored one.
+    val stored = remember(initial) { payload }
+    LaunchedEffect(payload, stored) { onDraft(payload, payload != stored) }
 
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
         Text(stringResource(R.string.recap_step_bowel), style = MaterialTheme.typography.titleMedium)

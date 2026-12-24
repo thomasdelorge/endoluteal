@@ -113,19 +113,18 @@ fun DateTimeField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeField(
-    value: LocalTime,
+    value: LocalTime?,
     onValueChange: (LocalTime) -> Unit,
     label: String,
     modifier: Modifier = Modifier
 ) {
     var showTime by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { showTime = true }, modifier = modifier.fillMaxWidth()) {
-        val timeText = LocalizedDateFormatter.formatTime(value)
-        Text(if (label.isBlank()) timeText else "$label $timeText")
+        Text(listOfNotNull(label.ifBlank { null }, value?.let(LocalizedDateFormatter::formatTime)).joinToString(" "))
     }
     if (showTime) {
         TimePickerDialog(
-            initial = value,
+            initial = value ?: LocalTime.of(8, 0),
             onConfirm = {
                 onValueChange(it)
                 showTime = false

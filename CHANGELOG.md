@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Quitter une saisie ou un réglage modifié demande « Abandonner les modifications ? » ; la saisie survit à une rotation et à un changement d’onglet.
+- Médicaments : écran vide expliqué, accès direct à la base de médicaments et aux plans récurrents.
+- Frise : questionnaire mensuel accessible à tout moment, avec l’historique des scores.
+
 ### Fixed
 
 - Prise de médicament : modifier une prise ne la compte plus deux fois dans les alertes de dose ; le curseur de douleur corrige bien la valeur déjà notée ; la virgule est acceptée (`1,5`).
@@ -18,10 +24,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Agenda : un contrôle de douleur ouvre la saisie qu’il complète ; plus de tuile « Autre » vide.
 - Frise : zones et types de douleur affichés en clair.
 - Rappels : plus de réouverture d’une saisie après rotation de l’écran.
+- Récap : glisser vers une autre étape ou fermer enregistre l’étape modifiée.
+- Prise de médicament : l’alerte de dose est recalculée au moment d’enregistrer.
+- Substances : modifier un nom n’arrondit plus l’intervalle entre deux prises ; une limite illisible bloque l’enregistrement au lieu d’être effacée.
+- Export PDF : un échec est signalé au lieu de passer inaperçu.
 
 ### Changed
 
 - Frise : toucher un événement ouvre sa saisie, comme dans l’agenda ; les détails s’affichent directement dans la liste.
+- Toutes les saisies et tous les réglages ont le même cadre : flèche et titre en haut, « Enregistrer » en bas, suppression en rouge avec confirmation, indication de ce qui manque.
+- Frise : les deux exports médicaux (synthèse et rapport de cycles) sont regroupés sous « Exporter pour un rendez-vous » ; le rapport quitte Réglages > Données.
+- Réglages : questions du récap et unité de température dans Santé, délai de contrôle de la douleur dans Rappels.
+- Agenda : le bouton « + » reste visible en bas de page.
+- Humeur et sommeil : échelle de « Très mauvaise » à « Très bonne ».
+- L’application s’affiche partout sous le nom Endoluteal ; le titre des notifications discrètes devient « Rappel ».
+- Menus, dialogues et interrupteurs suivent les couleurs du thème.
+
+### Removed
+
+- Base de médicaments : carte « Pré-remplir les antalgiques courants ». Les substances courantes sont déjà ajoutées à l’ouverture ; accepter la carte écrasait les doses modifiées.
 
 ## [0.13.1] - 2026-10-22
 

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import fr.luteal.core.designsystem.component.LutealTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import fr.luteal.app.R
+import fr.luteal.core.designsystem.component.LutealTextField
 import fr.luteal.core.designsystem.component.PainScale
 import fr.luteal.core.designsystem.theme.LutealSpacing
 import fr.luteal.core.model.recap.RecapPainPayload
@@ -26,10 +26,7 @@ fun PainStep(
     hideDyspareunia: Boolean,
     initial: RecapPainPayload,
     subPage: Int,
-    onSubPageChange: (Int) -> Unit,
-    onContinue: (RecapPainPayload) -> Unit,
-    active: Boolean = true,
-    onBindSave: (() -> Unit) -> Unit = {}
+    onDraft: (payload: RecapPainPayload, changed: Boolean) -> Unit
 ) {
     var marks by remember(initial) { mutableStateOf(initial.marks) }
     var dysmenorrhea by remember(initial) { mutableStateOf(initial.dysmenorrhea) }
@@ -39,37 +36,18 @@ fun PainStep(
     var chronic by remember(initial) { mutableStateOf(initial.chronicPelvicPain) }
     var notes by remember(initial) { mutableStateOf(initial.notes) }
 
-    fun buildPayload(): RecapPainPayload = RecapPainPayload(
+    val payload = RecapPainPayload(
         marks = marks,
         dysmenorrhea = dysmenorrhea,
-        dyspareunia = if (hideDyspareunia) null else dyspareunia,
+        dyspareunia = dyspareunia,
         dyschezia = dyschezia,
         dysuria = dysuria,
         chronicPelvicPain = chronic,
         notes = notes
     )
-
-    LaunchedEffect(
-        marks,
-        dysmenorrhea,
-        dyspareunia,
-        dyschezia,
-        dysuria,
-        chronic,
-        notes,
-        hideDyspareunia,
-        subPage,
-        active
-    ) {
-        if (!active) return@LaunchedEffect
-        onBindSave {
-            if (subPage == 0) {
-                onSubPageChange(1)
-            } else {
-                onContinue(buildPayload())
-            }
-        }
-    }
+    // The states above restart from [initial]: right after it changes, the payload is the stored one.
+    val stored = remember(initial) { payload }
+    LaunchedEffect(payload, stored) { onDraft(payload, payload != stored) }
 
     Column(verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)) {
         when (subPage) {

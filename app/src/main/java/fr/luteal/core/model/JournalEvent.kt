@@ -20,7 +20,7 @@ data class PainMark(
     val pinSide: String? = null,
     val pinX: Float? = null,
     val pinY: Float? = null
-) {
+) : java.io.Serializable {
     val isPin: Boolean = pinSide != null && pinX != null && pinY != null
 
     companion object {
