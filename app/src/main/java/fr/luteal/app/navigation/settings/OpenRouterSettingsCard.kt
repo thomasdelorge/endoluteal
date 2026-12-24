@@ -3,9 +3,7 @@ package fr.luteal.app.navigation.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import fr.luteal.core.designsystem.component.LutealTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +17,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import fr.luteal.app.R
 import fr.luteal.app.navigation.OpenRouterModelsUiState
 import fr.luteal.core.designsystem.component.LutealCard
+import fr.luteal.core.designsystem.component.LutealTextField
 import fr.luteal.core.designsystem.component.LutealToggleRow
 import fr.luteal.core.designsystem.component.SettingsDropdownField
 import fr.luteal.core.designsystem.component.SettingsSearchableDropdownField
@@ -63,7 +62,6 @@ fun OpenRouterSettingsCard(
 
     LutealCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(LutealSpacing.md),
             verticalArrangement = Arrangement.spacedBy(LutealSpacing.sm)
         ) {
             LutealToggleRow(

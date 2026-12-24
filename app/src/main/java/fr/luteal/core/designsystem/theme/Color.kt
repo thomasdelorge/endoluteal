@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 val Evergreen40 = Color(0xFF235B4E)
 val Evergreen80 = Color(0xFF8FD4BE)
@@ -120,7 +121,21 @@ private data class PaletteTones(
     val surface: Color
 )
 
-fun colorSchemeFor(palette: String, dark: Boolean): ColorScheme {
+fun colorSchemeFor(palette: String, dark: Boolean): ColorScheme = baseSchemeFor(palette, dark).withContainers()
+
+/** Menus, dialogs and switches use these roles: left unset, they fall back to Material's lavender. */
+private fun ColorScheme.withContainers(): ColorScheme = copy(
+    surfaceTint = primary,
+    surfaceBright = surface,
+    surfaceDim = background,
+    surfaceContainerLowest = surface,
+    surfaceContainerLow = surface,
+    surfaceContainer = lerp(surface, surfaceVariant, 0.3f),
+    surfaceContainerHigh = lerp(surface, surfaceVariant, 0.5f),
+    surfaceContainerHighest = surfaceVariant
+)
+
+private fun baseSchemeFor(palette: String, dark: Boolean): ColorScheme {
     when (palette) {
         "SOLARIZED" -> return if (dark) SolarizedDark else SolarizedLight
         "CATPPUCCIN" -> return if (dark) CatppuccinMocha else CatppuccinLatte
